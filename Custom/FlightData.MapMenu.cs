@@ -11,6 +11,7 @@ namespace MissionPlanner.GCSViews
     {
         ToolStripMenuItem _menuCopyCoords;
         ToolStripMenuItem _menuLandHere;
+        GMap.NET.PointLatLng _menuPoint; // right-click point captured when this menu opened
 
         void InitMapMenu()
         {
@@ -19,7 +20,7 @@ namespace MissionPlanner.GCSViews
 
             _menuLandHere = new ToolStripMenuItem("Land Here")
             {
-                ToolTipText = "GUIDED 로 이 지점까지 이동한 뒤 착륙 (QuadPlane=QLAND, 그 외 LAND)",
+                ToolTipText = "GUIDED 로 이 지점까지 이동, 3 m 이내 도달 시 착륙 (VTOL=QLAND, 그 외 LAND)",
                 Visible = false
             };
             _menuLandHere.Click += async (s, e) => await LandHereClick();
@@ -27,12 +28,17 @@ namespace MissionPlanner.GCSViews
             contextMenuStripMap.Items.Add(new ToolStripSeparator());
             contextMenuStripMap.Items.Add(_menuCopyCoords);
             contextMenuStripMap.Items.Add(_menuLandHere);
-            contextMenuStripMap.Opening += (s, e) => _menuLandHere.Visible = LandHere.Available();
+            contextMenuStripMap.Opening += (s, e) =>
+            {
+                _menuPoint = MouseDownStart;
+                _menuLandHere.Visible = LandHere.Available();
+            };
+            Disposed += (s, e) => LandHere.Shutdown();
         }
 
         void CopyCoords()
         {
-            var p = MouseDownStart;
+            var p = _menuPoint;
             if (p.Lat == 0 && p.Lng == 0)
                 return;
             var text = string.Format(CultureInfo.InvariantCulture, "{0:0.0000000}, {1:0.0000000}", p.Lat, p.Lng);
@@ -50,26 +56,34 @@ namespace MissionPlanner.GCSViews
 
         async System.Threading.Tasks.Task LandHereClick()
         {
-            var p = MouseDownStart;
-            if (p.Lat == 0 || p.Lng == 0)
+            var p = _menuPoint;
+            // pin the request to this link and vehicle before asking
+            var ctx = LandHere.Capture(out var reason);
+            if (ctx == null)
             {
-                CustomMessageBox.Show(Strings.BadCoords, Strings.ERROR);
+                CustomMessageBox.Show("Land Here 불가: " + reason, Strings.ERROR);
                 return;
             }
-            // re-check: the vehicle may have landed/disarmed while the menu was open
-            if (!LandHere.Available())
-                return;
 
-            var mode = LandHere.LandModeFor();
             var msg = string.Format(CultureInfo.InvariantCulture,
-                "이 지점으로 이동한 뒤 {0} 합니다.\n{1:0.0000000}, {2:0.0000000}", mode, p.Lat, p.Lng);
+                "이 지점으로 이동한 뒤 3 m 이내에서 {0} 합니다.\n{1:0.0000000}, {2:0.0000000}", ctx.LandMode, p.Lat, p.Lng);
+            if (ctx.LoiterApproach)
+                msg += "\n\nQ_GUIDED_MODE=0: 고정익 선회 접근이라 3 m 이내에 들어오지 않으면 착륙하지 않습니다.";
             if (CustomMessageBox.Show(msg, "Land Here", MessageBoxButtons.OKCancel) != DialogResult.OK)
                 return;
 
+            // the link or vehicle may have changed while the dialog was open
+            if (!LandHere.StillValid(ctx, out reason))
+            {
+                CustomMessageBox.Show("Land Here 취소: " + reason, Strings.ERROR);
+                return;
+            }
+
             try
             {
-                if (!await LandHere.StartAsync(p.Lat, p.Lng))
-                    CustomMessageBox.Show(Strings.CommandFailed + " GUIDED 전환 실패", Strings.ERROR);
+                var err = await LandHere.StartAsync(ctx, p.Lat, p.Lng);
+                if (err != null)
+                    CustomMessageBox.Show(Strings.CommandFailed + " " + err, Strings.ERROR);
             }
             catch (Exception ex)
             {
