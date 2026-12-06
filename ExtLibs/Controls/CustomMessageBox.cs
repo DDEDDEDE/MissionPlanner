@@ -348,11 +348,16 @@ namespace MissionPlanner.MsgBox
                     if (msgBoxFrm.Width < (75 * 2 + FORM_X_MARGIN * 3))
                         msgBoxFrm.Width = (75 * 2 + FORM_X_MARGIN * 3);
 
+                    // custom: honour caller texts (defaults "Yes"/"No" mean OK/Cancel) and centre the pair
+                    var okText = YesText == "Yes" ? "OK" : YesText;
+                    var cancelText = NoText == "No" ? "Cancel" : NoText;
+                    var pairLeft = (msgBoxFrm.ClientSize.Width - (75 * 2 + FORM_X_MARGIN)) / 2;
+
                     var butok = new MyButton
                     {
                         Size = new Size(75, 23),
-                        Text = "OK",
-                        Left = msgBoxFrm.Width - 75 * 2 - FORM_X_MARGIN * 2,
+                        Text = okText,
+                        Left = pairLeft,
                         Top = msgBoxFrm.Height - 23 - FORM_Y_MARGIN - titleHeight
                     };
 
@@ -363,8 +368,8 @@ namespace MissionPlanner.MsgBox
                     var butcancel = new MyButton
                     {
                         Size = new Size(75, 23),
-                        Text = "Cancel",
-                        Left = msgBoxFrm.Width - 75 - FORM_X_MARGIN,
+                        Text = cancelText,
+                        Left = pairLeft + 75 + FORM_X_MARGIN,
                         Top = msgBoxFrm.Height - 23 - FORM_Y_MARGIN - titleHeight
                     };
 
