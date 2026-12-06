@@ -99,6 +99,32 @@ namespace MissionPlanner.CustomGcs
             FormattableString.Invariant($"https://api.vworld.kr/req/wmts/1.0.0/{escapedKey}/Base/{zoom}/{position.Y}/{position.X}.png");
     }
 
+    internal sealed class VWorldSatelliteProvider : KeyedTileProvider
+    {
+        internal static readonly VWorldSatelliteProvider Instance = new VWorldSatelliteProvider();
+        public override Guid Id { get; } = new Guid("9e361e60-fb5a-4244-bf89-8518dfa41377");
+
+        VWorldSatelliteProvider() : base("VWorld Satellite", "© VWorld", "Custom_VWorldKey", 6, 19) { }
+
+        protected override string TileUrl(GPoint position, int zoom, string escapedKey) =>
+            FormattableString.Invariant($"https://api.vworld.kr/req/wmts/1.0.0/{escapedKey}/Satellite/{zoom}/{position.Y}/{position.X}.jpeg");
+    }
+
+    internal sealed class VWorldHybridProvider : KeyedTileProvider
+    {
+        internal static readonly VWorldHybridProvider Instance = new VWorldHybridProvider();
+        public override Guid Id { get; } = new Guid("153fd5d1-2924-4dfe-9f10-e6658e09ccc4");
+        public override GMapProvider[] Overlays { get; }
+
+        VWorldHybridProvider() : base("VWorld Hybrid", "© VWorld", "Custom_VWorldKey", 6, 19)
+        {
+            Overlays = new GMapProvider[] { VWorldSatelliteProvider.Instance, this };
+        }
+
+        protected override string TileUrl(GPoint position, int zoom, string escapedKey) =>
+            FormattableString.Invariant($"https://api.vworld.kr/req/wmts/1.0.0/{escapedKey}/Hybrid/{zoom}/{position.Y}/{position.X}.png");
+    }
+
     internal sealed class NgiiProvider : KeyedTileProvider
     {
         static readonly Guid ProviderId = new Guid("78520617-4ca9-4d9f-a597-f00540f880db");

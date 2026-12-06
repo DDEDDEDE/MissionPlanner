@@ -15,7 +15,11 @@ namespace MissionPlanner.CustomGcs
 {
     internal static class CustomMapRegistration
     {
-        static readonly KeyedTileProvider[] Keyed = { VWorldProvider.Instance, NgiiProvider.Instance };
+        static readonly KeyedTileProvider[] Keyed =
+        {
+            VWorldProvider.Instance, VWorldSatelliteProvider.Instance, VWorldHybridProvider.Instance, NgiiProvider.Instance
+        };
+        static readonly KeyedTileProvider[] KeyInputs = { VWorldProvider.Instance, NgiiProvider.Instance };
         static readonly HashSet<KeyedTileProvider> Active = new HashSet<KeyedTileProvider>();
         static Timer _watch;
         static bool _editing;
@@ -86,7 +90,7 @@ namespace MissionPlanner.CustomGcs
                 })
                 {
                     var layout = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Fill, Padding = new Padding(12) };
-                    var entries = Keyed.ToDictionary(provider => provider, CreateKeyInput);
+                    var entries = KeyInputs.ToDictionary(provider => provider, CreateKeyInput);
                     foreach (var entry in entries)
                     {
                         layout.Controls.Add(new Label { Text = entry.Key.Name, AutoSize = true });
@@ -96,12 +100,12 @@ namespace MissionPlanner.CustomGcs
                     var save = new Button { Text = "저장", DialogResult = DialogResult.OK };
                     var cancel = new Button { Text = "취소", DialogResult = DialogResult.Cancel };
                     buttons.Controls.AddRange(new Control[] { save, cancel });
-                    layout.Controls.Add(buttons, 0, Keyed.Length);
+                    layout.Controls.Add(buttons, 0, KeyInputs.Length);
                     layout.SetColumnSpan(buttons, 2);
                     dialog.Controls.Add(layout);
                     dialog.AcceptButton = save;
                     dialog.CancelButton = cancel;
-                    if (focus != null) dialog.ActiveControl = entries[focus];
+                    if (focus != null) dialog.ActiveControl = entries[KeyInputs.First(provider => provider.Setting == focus.Setting)];
                     if (dialog.ShowDialog(owner) != DialogResult.OK) return;
 
                     try { SaveKeys(entries.ToDictionary(entry => entry.Key, entry => entry.Value.Text)); }
@@ -132,9 +136,12 @@ namespace MissionPlanner.CustomGcs
                 foreach (var entry in changed) settings[entry.Key.Setting] = entry.Key.Key;
                 throw;
             }
-            foreach (var entry in changed) entry.Key.Key = entry.Value;
+            foreach (var entry in changed)
+                foreach (var provider in Keyed.Where(provider => provider.Setting == entry.Key.Setting))
+                    provider.Key = entry.Value;
             foreach (var map in Maps(MainV2.instance, false).Where(map => map.IsHandleCreated).ToArray())
-                if (changed.Any(entry => ReferenceEquals(entry.Key, map.MapProvider))) map.ReloadMap();
+                if (map.MapProvider is KeyedTileProvider selected &&
+                    changed.Any(entry => entry.Key.Setting == selected.Setting)) map.ReloadMap();
         }
     }
 
