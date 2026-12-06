@@ -605,6 +605,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     {
                         var metaDataDescription = ParameterMetaDataRepository.GetParameterMetaData(value,
                             ParameterMetaDataConstants.Description, MainV2.comPort.MAV.cs.firmware.ToString());
+#if !LIB
+                        metaDataDescription = MissionPlanner.CustomGcs.ParameterDescriptions.Display(value, metaDataDescription, MainV2.comPort.MAV.cs.firmware.ToString()); // custom: translate displayed parameter description
+#endif
                         if (!string.IsNullOrEmpty(metaDataDescription))
                         {
                             row.Cells[Command.Index].ToolTipText = AddNewLinesForTooltip(metaDataDescription);

@@ -1190,5 +1190,6 @@
     <EmbeddedResource Include="Plugins\example23-switch.resx" />
     <EmbeddedResource Include="Custom\Tuning\pid_guide_ko.md" LogicalName="MissionPlanner.CustomGcs.pid_guide_ko.md" />
     <EmbeddedResource Include="Custom\Tuning\pid_table.json" LogicalName="MissionPlanner.CustomGcs.pid_table.json" />
+    <EmbeddedResource Include="Custom\Params\param_desc_ko.json" LogicalName="MissionPlanner.CustomGcs.param_desc_ko.json" />
   </ItemGroup>
 </Project>

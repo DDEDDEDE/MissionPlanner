@@ -379,6 +379,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
                     var description = ParameterMetaDataRepository.GetParameterMetaData(x.Key,
                         ParameterMetaDataConstants.Description, MainV2.comPort.MAV.cs.firmware.ToString());
+#if !LIB
+                    description = MissionPlanner.CustomGcs.ParameterDescriptions.Display(x.Key, description, MainV2.comPort.MAV.cs.firmware.ToString()); // custom: translate displayed parameter description
+#endif
                     var displayName = x.Value + " (" + x.Key + ")";
                     var units = ParameterMetaDataRepository.GetParameterMetaData(x.Key, ParameterMetaDataConstants.Units,
                         MainV2.comPort.MAV.cs.firmware.ToString());

@@ -264,6 +264,7 @@ namespace MissionPlanner.GCSViews
                 AddBackstageViewPage(typeof(MissionPlanner.CustomGcs.PidGuidePage), "PID 튜닝 매뉴얼"); // custom: PID guide
                 AddBackstageViewPage(typeof(MissionPlanner.CustomGcs.AutoTuneWizard), "AutoTune 가이드"); // custom: AutoTune wizard
                 AddBackstageViewPage(typeof(MissionPlanner.CustomGcs.SliderTuning), "Custom Slider Tuning"); // custom: PID slider and QuadPlane tuning
+                AddBackstageViewPage(typeof(MissionPlanner.CustomGcs.ParameterLanguagePage), "파라미터 설명 언어"); // custom: toggle Korean descriptions
 #endif
                 foreach (var item in pluginViewPages)
                 {
