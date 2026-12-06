@@ -605,9 +605,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     {
                         var metaDataDescription = ParameterMetaDataRepository.GetParameterMetaData(value,
                             ParameterMetaDataConstants.Description, MainV2.comPort.MAV.cs.firmware.ToString());
-#if !LIB
-                        metaDataDescription = MissionPlanner.CustomGcs.ParameterDescriptions.Display(value, metaDataDescription, MainV2.comPort.MAV.cs.firmware.ToString()); // custom: translate displayed parameter description
-#endif
                         if (!string.IsNullOrEmpty(metaDataDescription))
                         {
                             row.Cells[Command.Index].ToolTipText = AddNewLinesForTooltip(metaDataDescription);
@@ -645,6 +642,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                             }
                             row.Cells[Desc.Index].Value = metaDataDescription;
                             row.Cells[Desc.Index].ToolTipText = AddNewLinesForTooltip(metaDataDescription);
+#if !LIB
+                            MissionPlanner.CustomGcs.ParameterDescriptions.ApplyToCell(row.Cells[Desc.Index], value, metaDataDescription, MainV2.comPort.MAV.cs.firmware.ToString()); // custom: localized Desc and bilingual tooltip
+#endif
                         }
                     }
                     catch (Exception ex)

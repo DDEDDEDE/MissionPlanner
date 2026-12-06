@@ -31,6 +31,14 @@ namespace MissionPlanner.CustomGcs
                 return description;
             return translation;
         }
+
+        internal static void ApplyToCell(DataGridViewCell cell, string name, string description, string firmware)
+        {
+            var translation = Display(name, description, firmware);
+            if (translation == description) return;
+            cell.Value = translation;
+            cell.ToolTipText = translation + "\n\n" + cell.ToolTipText;
+        }
     }
 
     public sealed class ParameterLanguagePage : MyUserControl
