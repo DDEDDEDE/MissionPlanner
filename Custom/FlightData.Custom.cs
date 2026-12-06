@@ -41,6 +41,7 @@ namespace MissionPlanner.GCSViews
                 InitCompass();
                 InitInfoBox();
                 InitHud();
+                InitMap3D(); // custom: DATA 2D/3D map toggle
                 InitTlogExport();
                 Disposed += (s, e) => DisposeCustom();
             }
