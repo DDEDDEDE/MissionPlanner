@@ -36,6 +36,9 @@ namespace MissionPlanner.Controls
         //from http://www.csharp-examples.net/inputbox/
         public static DialogResult Show(string title, string promptText, ref string value, bool password = false, bool multiline = false)
         {
+#if !LIB
+            if (GuidedInputHooks.OverrideDialog?.Invoke(title, promptText, ref value, password, multiline) is DialogResult custom) return custom; // custom: optional guided coordinate input
+#endif
             DialogResult answer = DialogResult.Cancel;
 
             InputBox.value = value;
