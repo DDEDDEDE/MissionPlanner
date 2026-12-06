@@ -64,7 +64,7 @@ namespace MissionPlanner.CustomGcs
 
         void AddMode(string label, string mode, string symbol)
         {
-            var button = Add(label, symbol, s => SetModeAsync(s, mode));
+            var button = Add(label, symbol, s => ConfirmModeAsync(s, mode));
             button.Tag = mode;
             button.ToolTipText = mode + " 모드로 전환";
         }
@@ -140,11 +140,25 @@ namespace MissionPlanner.CustomGcs
         static bool Confirm(string text, string title) =>
             CustomMessageBox.Show(text, title, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
 
+        static async Task<bool> ConfirmModeAsync(Selection selection, string mode)
+        {
+            if (ModeIs(selection, mode)) return true;
+            if (selection.Airborne)
+            {
+                var warning = mode == "QSTABILIZE" || mode == "FBWA" ? "비행 중 — 추락 위험" : "비행 중 모드 전환";
+                if (!Confirm($"{warning}\nFC {selection.Vehicle.sysid}: {selection.Vehicle.cs.mode} → {mode}", mode)) return true;
+            }
+            return await SetModeAsync(selection, mode);
+        }
+
         static async Task<bool> ArmAsync(Selection selection)
         {
             bool arm = !selection.Vehicle.cs.armed;
             var title = arm ? "ARM" : "DISARM";
-            if (!Confirm($"FC {selection.Vehicle.sysid}에 {title} 명령을 보내시겠습니까?", title)) return true;
+            bool airborne = selection.Airborne;
+            if (!Confirm((!arm && airborne ? "비행 중 — 추락 위험\n" : "") +
+                $"FC {selection.Vehicle.sysid}에 {title} 명령을 보내시겠습니까?", title)) return true;
+            if (!arm && !airborne && selection.Airborne) return false;
             return selection.Current && selection.Vehicle.cs.armed != arm &&
                 await selection.Port.doARMAsync(selection.Vehicle.sysid, selection.Vehicle.compid, arm);
         }
@@ -191,7 +205,13 @@ namespace MissionPlanner.CustomGcs
 
         async Task<bool> TakeoffOrLandAsync(Selection selection)
         {
-            if (selection.Airborne) return await SetModeAsync(selection, selection.LandMode);
+            if (selection.Airborne)
+            {
+                var landMode = selection.LandMode;
+                if (!Confirm($"비행 중 착륙\nFC {selection.Vehicle.sysid}: {selection.Vehicle.cs.mode} → {landMode}", "LAND"))
+                    return true;
+                return selection.Airborne && await SetModeAsync(selection, landMode);
+            }
             if (!selection.CanTakeoff) return false;
             using (var prompt = new Form
             {
@@ -208,10 +228,14 @@ namespace MissionPlanner.CustomGcs
                 prompt.Controls.Add(controls);
                 prompt.CancelButton = cancel;
                 if (prompt.ShowDialog(_owner) != DialogResult.OK) return true;
+                var previousMode = selection.Vehicle.cs.mode;
                 if (!selection.Current || !selection.CanTakeoff || !await SetModeAsync(selection, "GUIDED") ||
                     !selection.Current || !selection.Vehicle.cs.armed || selection.Airborne) return false;
-                return await selection.Port.doCommandAsync(selection.Vehicle.sysid, selection.Vehicle.compid,
+                bool accepted = await selection.Port.doCommandAsync(selection.Vehicle.sysid, selection.Vehicle.compid,
                     MAVLink.MAV_CMD.TAKEOFF, 0, 0, 0, 0, 0, 0, (float)altitude.Value);
+                if (!accepted && selection.Current && !selection.Airborne && ModeIs(selection, "GUIDED"))
+                    await SetModeAsync(selection, previousMode);
+                return accepted;
             }
         }
 
