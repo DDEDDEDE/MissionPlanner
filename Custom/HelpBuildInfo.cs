@@ -1,6 +1,5 @@
 #if !LIB
 using System;
-using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -19,8 +18,12 @@ namespace MissionPlanner.CustomGcs
         static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         static readonly Assembly App = typeof(HelpBuildInfo).Assembly;
 
-        internal static void Attach(Control help)
+        internal static bool UseForkUpdates => true;
+
+        internal static void Attach(Control help, params Control[] upstreamUpdates)
         {
+            foreach (var control in upstreamUpdates)
+                control.Visible = false;
             var build = ReadBuild();
             var panel = new TableLayoutPanel
             {

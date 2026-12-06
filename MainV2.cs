@@ -4046,6 +4046,9 @@ namespace MissionPlanner
 
         private void checkupdate(object stuff)
         {
+#if !LIB
+            if (MissionPlanner.CustomGcs.HelpBuildInfo.UseForkUpdates) return; // custom: check fork releases only on request
+#endif
             if (Program.WindowsStoreApp)
                 return;
 
