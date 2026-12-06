@@ -35,6 +35,7 @@ namespace MissionPlanner.GCSViews
                 panel1.Controls.Add(_customChecks);
 
                 InitAltProfile();
+                InitDataBundle2(); // custom: DATA bundle 2 (E8/E9/E13/E14)
                 InitMapMenu();
                 InitMessagePopout();
                 InitCompass();

@@ -431,7 +431,9 @@ namespace MissionPlanner.GCSViews
 
             tabControlactions.Multiline = Settings.Instance.GetBoolean("tabControlactions_Multiline", false);
 
+#if !LIB
             CustomInit(); // custom: Custom/FlightData.Custom.cs
+#endif
         }
 
         public void Activate()

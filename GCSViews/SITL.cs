@@ -666,7 +666,9 @@ namespace MissionPlanner.GCSViews
             exestart.WindowStyle = ProcessWindowStyle.Minimized;
             Console.WriteLine("sitl: {0} {1} {2}", exestart.WorkingDirectory, exestart.FileName,
                 exestart.Arguments);
+#if !LIB
             CustomGcs.SitlRestart.Remember(exestart); // custom: E4 SITL Rst
+#endif
             if (RuntimeInformation.OSArchitecture == Architecture.X64 ||
                 RuntimeInformation.OSArchitecture == Architecture.X86)
             {
