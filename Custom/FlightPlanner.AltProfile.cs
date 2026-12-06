@@ -50,6 +50,7 @@ namespace MissionPlanner.GCSViews
             };
             Disposed += (s, e) => _planProfileTimer.Dispose();
             _planProfile.Visible = IsPlanMission;
+            InitTerrainAvoidance();
             QueuePlanProfile();
         }
 

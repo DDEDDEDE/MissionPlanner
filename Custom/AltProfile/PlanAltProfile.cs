@@ -42,7 +42,7 @@ namespace MissionPlanner.CustomGcs.AltProfile
             StyleLock.Lock(header, FloatingPanel.TitleBack, FloatingPanel.TitleFore);
             StyleLock.Lock(title, FloatingPanel.TitleBack, FloatingPanel.TitleFore);
 
-            Toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = false, Visible = false };
+            Toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Visible = false };
             _plot = new PlotPanel { Dock = DockStyle.Fill, TabStop = true };
             StyleLock.Lock(_plot, FloatingPanel.BodyBack, Color.White);
             _plot.Paint += (s, e) => PaintPlot(e.Graphics);
