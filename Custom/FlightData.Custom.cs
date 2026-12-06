@@ -38,6 +38,7 @@ namespace MissionPlanner.GCSViews
                 InitMapMenu();
                 InitMessagePopout();
                 InitCompass();
+                InitInfoBox();
             }
             catch (Exception ex)
             {
