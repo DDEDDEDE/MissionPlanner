@@ -54,11 +54,15 @@ namespace MissionPlanner.GCSViews
         void CreateCompassPanel()
         {
             _compass = new CompassView { Dock = DockStyle.Fill };
-            var panel = new FloatingPanel("Compass", "Compass", new Size(180, 210))
+            var panel = new FloatingPanel("Compass", "Compass", new Size(190, 260))
             {
                 DefaultOpacity = 0.9,
                 ShowInactive = true // auto-shown on connect: don't steal focus
             };
+            // a size saved before E14 moved in here may be too small for the extra line: the Form
+            // clamps saved bounds to this when they are restored
+            panel.MinimumSize = new Size(CompassView.MinimumContent.Width + panel.Body.Padding.Horizontal,
+                CompassView.MinimumContent.Height + panel.Body.Padding.Vertical + 22);
             panel.DefaultLocation = () =>
             {
                 var map = gMapControl1.RectangleToScreen(gMapControl1.ClientRectangle);
@@ -67,8 +71,9 @@ namespace MissionPlanner.GCSViews
             panel.Body.Controls.Add(_compass);
             panel.FormClosing += (s, e) =>
             {
-                // ✕ by the user turns the feature off; owner/app shutdown must not change the setting
-                if (e.CloseReason == CloseReason.UserClosing && _chkCompass.Checked)
+                // ✕ by the user turns the feature off; owner/app shutdown must not change the setting.
+                // DisposeCustom's Close() also reports UserClosing, but it clears _compassPanel first.
+                if (e.CloseReason == CloseReason.UserClosing && _compassPanel == panel && _chkCompass.Checked)
                     _chkCompass.Checked = false;
             };
             panel.FormClosed += (s, e) =>
@@ -83,6 +88,8 @@ namespace MissionPlanner.GCSViews
             try
             {
                 SyncCompassVisible();
+                // E14 keeps its baseline even while the window is hidden
+                var remaining = _remainingFlight?.Sample(LinkOpen ? MainV2.comPort.MAV : null);
                 if (_compass == null || _compassPanel == null || !_compassPanel.Visible) return;
 
                 var cs = MainV2.comPort.MAV.cs;
@@ -95,7 +102,8 @@ namespace MissionPlanner.GCSViews
                     dist = (float)here.GetDistance(home);
                     if (dist > 1) bearing = (float)here.GetBearing(home);
                 }
-                _compass.SetState(LinkOpen, cs.yaw, bearing, dist);
+                _compass.SetState(LinkOpen, cs.yaw, bearing, dist,
+                    remaining.HasValue ? RemainingFlight.Text(remaining.Value) : null);
             }
             catch (Exception ex)
             {

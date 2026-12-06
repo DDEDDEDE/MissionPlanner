@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 using MissionPlanner.CustomGcs.AltProfile;
@@ -15,6 +16,12 @@ namespace MissionPlanner.GCSViews
         Timer _planProfileTimer;
         int _planTerrainRetries;
         int _planGridRightMargin;
+        PlanProfileSplitHandle _planSplit;
+
+        const string PlanProfileRatioKey = "Custom_PlanAltProfile_Ratio";
+        const double PlanProfileDefaultRatio = .45;
+        const int PlanProfileMinWidth = 200; // chart and grid each
+        double _planProfileRatio = PlanProfileDefaultRatio;
         bool IsPlanMission => cmb_missiontype.SelectedValue is MAVLink.MAV_MISSION_TYPE missionType &&
             missionType == MAVLink.MAV_MISSION_TYPE.MISSION;
 
@@ -26,6 +33,17 @@ namespace MissionPlanner.GCSViews
             _planGridRightMargin = Math.Max(0, panelWaypoints.ClientSize.Width - Commands.Right);
             panelWaypoints.Controls.Add(_planProfile);
             _planProfile.BringToFront();
+
+            // drag the gap between the WP grid and the chart to share the width; double-click resets
+            if (double.TryParse(Settings.Instance[PlanProfileRatioKey], NumberStyles.Float, CultureInfo.InvariantCulture,
+                    out var savedRatio) && savedRatio > 0 && savedRatio < 1)
+                _planProfileRatio = savedRatio;
+            _planSplit = new PlanProfileSplitHandle();
+            _planSplit.Dragging += x => SetPlanProfileRatio(PlanProfileRatioAt(x), false);
+            _planSplit.Dropped += () => SetPlanProfileRatio(_planProfileRatio, true);
+            _planSplit.ResetRequested += () => SetPlanProfileRatio(PlanProfileDefaultRatio, true);
+            panelWaypoints.Controls.Add(_planSplit);
+            _planSplit.BringToFront();
             panelWaypoints.Resize += (s, e) => PlacePlanProfile();
             PlacePlanProfile();
 
@@ -55,15 +73,113 @@ namespace MissionPlanner.GCSViews
             QueuePlanProfile();
         }
 
+        int PlanProfileAvailable => Math.Max(0, panelWaypoints.ClientSize.Width - Commands.Left - _planGridRightMargin);
+
         void PlacePlanProfile()
         {
-            int available = Math.Max(0, panelWaypoints.ClientSize.Width - Commands.Left - _planGridRightMargin);
+            int available = PlanProfileAvailable;
+            const int gap = PlanProfileSplitHandle.HandleWidth;
             bool show = IsPlanMission && panelWaypoints.ClientSize.Height > Commands.Top + 32 && available > 200;
-            int chartWidth = show ? (int)(available * .45) : 0;
-            Commands.Width = available - (show ? chartWidth + 4 : 0);
+            int chartWidth = 0;
             if (show)
-                _planProfile.Bounds = new Rectangle(Commands.Right + 4, Commands.Top, chartWidth, Commands.Height);
+            {
+                chartWidth = (int)Math.Round(available * _planProfileRatio);
+                // keep both sides usable; on a very narrow panel fall back to the plain ratio
+                if (available - gap >= 2 * PlanProfileMinWidth)
+                    chartWidth = Math.Max(PlanProfileMinWidth, Math.Min(available - gap - PlanProfileMinWidth, chartWidth));
+                chartWidth = Math.Max(1, Math.Min(available - gap - 1, chartWidth));
+            }
+            Commands.Width = available - (show ? chartWidth + gap : 0);
+            if (show)
+            {
+                _planSplit.Bounds = new Rectangle(Commands.Right, Commands.Top, gap, Commands.Height);
+                _planProfile.Bounds = new Rectangle(Commands.Right + gap, Commands.Top, chartWidth, Commands.Height);
+            }
+            _planSplit.Visible = show;
             _planProfile.Visible = show;
+        }
+
+        /// <summary>Chart share of the width when the handle's left edge is at <paramref name="handleLeft"/>
+        /// (panelWaypoints coordinates).</summary>
+        double PlanProfileRatioAt(int handleLeft)
+        {
+            int available = PlanProfileAvailable;
+            if (available <= 0) return _planProfileRatio;
+            double chart = Commands.Left + available - handleLeft - PlanProfileSplitHandle.HandleWidth;
+            return Math.Max(.05, Math.Min(.95, chart / available));
+        }
+
+        void SetPlanProfileRatio(double ratio, bool save)
+        {
+            _planProfileRatio = ratio;
+            PlacePlanProfile();
+            if (!save) return;
+            // store what is actually shown (after the minimum-width clamp), so a restart looks the same
+            int available = PlanProfileAvailable;
+            if (_planProfile.Visible && available > 0)
+                _planProfileRatio = (double)_planProfile.Width / available;
+            Settings.Instance[PlanProfileRatioKey] = _planProfileRatio.ToString("0.####", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>F1: vertical grab bar between the WP grid and the PLAN Alt Profile.</summary>
+        sealed class PlanProfileSplitHandle : Control
+        {
+            internal const int HandleWidth = 6;
+            internal event Action<int> Dragging;
+            internal event Action Dropped;
+            internal event Action ResetRequested;
+            int _grab = -1;
+
+            internal PlanProfileSplitHandle()
+            {
+                Cursor = Cursors.VSplit;
+                Width = HandleWidth;
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                    ControlStyles.ResizeRedraw, true);
+                SetStyle(ControlStyles.Selectable, false);
+                MissionPlanner.CustomGcs.StyleLock.Lock(this, Color.FromArgb(45, 50, 55), Color.FromArgb(150, 160, 165));
+                new ToolTip().SetToolTip(this, "드래그: 표·차트 폭 조절 / 더블클릭: 기본값(45%)");
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                e.Graphics.Clear(BackColor);
+                using (var dot = new SolidBrush(ForeColor))
+                    for (int i = -2; i <= 2; i++)
+                        e.Graphics.FillRectangle(dot, Width / 2 - 1, Height / 2 + i * 5 - 1, 2, 2);
+            }
+
+            protected override void OnMouseDown(MouseEventArgs e)
+            {
+                base.OnMouseDown(e);
+                if (e.Button != MouseButtons.Left) return;
+                // the second press of a double-click: reset (DoubleClick itself only fires when the
+                // cursor is still over the control on release)
+                if (e.Clicks >= 2) ResetRequested?.Invoke();
+                else _grab = e.X;
+            }
+
+            protected override void OnMouseMove(MouseEventArgs e)
+            {
+                base.OnMouseMove(e);
+                if (_grab >= 0 && Parent != null) Dragging?.Invoke(Left + e.X - _grab);
+            }
+
+            protected override void OnMouseUp(MouseEventArgs e)
+            {
+                base.OnMouseUp(e);
+                if (_grab < 0) return;
+                _grab = -1;
+                Dropped?.Invoke();
+            }
+
+            protected override void OnMouseCaptureChanged(EventArgs e)
+            {
+                base.OnMouseCaptureChanged(e);
+                if (_grab < 0 || Capture) return;
+                _grab = -1;
+                Dropped?.Invoke();
+            }
         }
 
         void QueuePlanProfile()

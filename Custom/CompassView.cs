@@ -9,7 +9,8 @@ namespace MissionPlanner.CustomGcs
     /// <summary>
     /// E7: heading-up compass card. The card rotates with <see cref="Heading"/>, the aircraft symbol
     /// stays pointing up, and an "H" marker on the ring shows the bearing to home.
-    /// N is red, S is blue.
+    /// N is red, S is blue. Below the card: home distance and the E14 remaining range/time,
+    /// in the CONFIG &gt; Planner distance unit.
     /// </summary>
     public class CompassView : UserControl
     {
@@ -22,7 +23,14 @@ namespace MissionPlanner.CustomGcs
         float _heading;
         float? _homeBearing;
         float? _homeDistance;
+        string _remaining;
         bool _valid;
+
+        /// <summary>Text band above the card (heading) and one line below it (home, remaining).</summary>
+        const int TextBand = 18, LineBand = 17, Lubber = 10;
+
+        /// <summary>Smallest body that shows the card and both text lines without clipping.</summary>
+        public static readonly Size MinimumContent = new Size(160, TextBand + Lubber + 70 + 2 * LineBand + 6);
 
         public CompassView()
         {
@@ -37,7 +45,7 @@ namespace MissionPlanner.CustomGcs
         public float Heading => _heading;
 
         /// <summary>Update all values at once; repaints only when something visible changed.</summary>
-        public void SetState(bool valid, float heading, float? homeBearing, float? homeDistance)
+        public void SetState(bool valid, float heading, float? homeBearing, float? homeDistance, string remaining = null)
         {
             heading = Norm(heading);
             if (homeBearing.HasValue) homeBearing = Norm(homeBearing.Value);
@@ -47,8 +55,11 @@ namespace MissionPlanner.CustomGcs
                           || homeBearing.HasValue != _homeBearing.HasValue
                           || (homeBearing.HasValue && AngDiff(homeBearing.Value, _homeBearing.Value) > 0.2f)
                           || (homeDistance.HasValue != _homeDistance.HasValue)
-                          || (homeDistance.HasValue && Math.Abs(homeDistance.Value - _homeDistance.Value) >= 1f);
+                          || (homeDistance.HasValue && Math.Abs(homeDistance.Value - _homeDistance.Value) >= 1f)
+                          || remaining != _remaining
+                          || _unitsDrawn != DisplayUnits.Distance;
             if (!changed) return;
+            _remaining = remaining;
             _valid = valid;
             _heading = heading;
             _homeBearing = homeBearing;
@@ -76,13 +87,14 @@ namespace MissionPlanner.CustomGcs
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             g.Clear(BackColor);
 
-            const int textBand = 18;   // heading text above, home distance below
-            const int lubber = 10;     // fixed triangle above the ring
-            var size = Math.Min(ClientSize.Width - 8, ClientSize.Height - 2 * textBand - lubber - 4);
+            const int textBand = TextBand, lubber = Lubber; // heading text and fixed triangle above the ring
+            const int bottomBand = 2 * LineBand + 2;          // home distance, remaining flight
+            _unitsDrawn = DisplayUnits.Distance;
+            var size = Math.Min(ClientSize.Width - 8, ClientSize.Height - textBand - bottomBand - lubber - 4);
             if (size < 40) return;
             var r = size / 2f;
             var cx = ClientSize.Width / 2f;
-            var cy = textBand + lubber + r + (ClientSize.Height - 2 * textBand - lubber - size) / 2f;
+            var cy = textBand + lubber + r + (ClientSize.Height - textBand - bottomBand - lubber - size) / 2f;
 
             using (var ring = new Pen(Color.FromArgb(90, 110, 115), 1.5f))
             using (var face = new SolidBrush(Color.FromArgb(22, 26, 30)))
@@ -164,12 +176,11 @@ namespace MissionPlanner.CustomGcs
                 var hdg = _valid ? _heading.ToString("000", CultureInfo.InvariantCulture) + "°" : "---";
                 DrawCentered(g, hdg, f, dim ? cardColor : Color.White, new PointF(cx, cy - r - lubber - textBand / 2f));
                 if (_valid && _homeDistance.HasValue)
-                {
-                    var d = _homeDistance.Value;
-                    var txt = d >= 1000 ? (d / 1000f).ToString("0.00", CultureInfo.InvariantCulture) + " km"
-                                        : d.ToString("0", CultureInfo.InvariantCulture) + " m";
-                    DrawCentered(g, "H " + txt, f, HomeColor, new PointF(cx, cy + r + textBand / 2f + 1));
-                }
+                    DrawFitted(g, "H " + DisplayUnits.FormatDistance(_homeDistance.Value), f, HomeColor,
+                        new PointF(cx, cy + r + LineBand / 2f + 1));
+                if (!string.IsNullOrEmpty(_remaining))
+                    DrawFitted(g, _remaining, f, dim ? cardColor : Color.White,
+                        new PointF(cx, cy + r + LineBand * 1.5f + 1));
             }
         }
 
@@ -178,6 +189,22 @@ namespace MissionPlanner.CustomGcs
         {
             var a = deg * Math.PI / 180.0;
             return new PointF(cx + (float)(radius * Math.Sin(a)), cy - (float)(radius * Math.Cos(a)));
+        }
+
+        string _unitsDrawn;
+
+        /// <summary>Like <see cref="DrawCentered"/>, but shrinks the font so a narrow window does not cut the text.</summary>
+        void DrawFitted(Graphics g, string text, Font f, Color c, PointF p)
+        {
+            var room = ClientSize.Width - 4f;
+            var width = g.MeasureString(text, f).Width;
+            if (width <= room)
+            {
+                DrawCentered(g, text, f, c, p);
+                return;
+            }
+            using (var smaller = new Font(f.FontFamily, Math.Max(6f, f.Size * room / width), f.Style))
+                DrawCentered(g, text, smaller, c, p);
         }
 
         static void DrawCentered(Graphics g, string text, Font f, Color c, PointF p)

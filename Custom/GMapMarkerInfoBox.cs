@@ -14,11 +14,12 @@ namespace MissionPlanner.CustomGcs
     /// 99.9m
     /// </code>
     /// Green, or red while out of the Alt Profile band. A VSI mini panel sits to the right:
-    /// ▲ LimeGreen (&gt; 0.3 m/s), ▼ OrangeRed (&lt; -0.3 m/s), ● Gray, absolute value in m/s.
+    /// ▲ LimeGreen (&gt; 0.3 m/s), ▼ OrangeRed (&lt; -0.3 m/s), ● Gray, absolute value in the
+    /// CONFIG &gt; Planner speed unit. Text values are given already converted to the display units.
     /// </summary>
     public class GMapMarkerInfoBox : GMapMarker
     {
-        public const int VsiWidth = 34;
+        const int VsiMinWidth = 34;
         const int LineH = 14, Pad = 4, GapY = 22;
 
         public static readonly Color OkBack = Color.FromArgb(190, 20, 160, 40);
@@ -29,7 +30,9 @@ namespace MissionPlanner.CustomGcs
         static readonly Font VsiFont = new Font("Segoe UI", 7f, FontStyle.Bold);
 
         string[] _lines = new string[0];
-        float _climb;
+        float _climb, _climbShown;
+        string _climbUnit = "m/s";
+        int _vsiWidth = VsiMinWidth;
         bool _warn;
         int _boxWidth = 160;
         int _textWidth;
@@ -61,15 +64,17 @@ namespace MissionPlanner.CustomGcs
         void Layout()
         {
             var w = DrawWidth;
-            Size = new Size(w + 2 + VsiWidth, BoxHeight);
+            Size = new Size(w + 2 + _vsiWidth, BoxHeight);
             // box top-left: left of and below the vehicle icon
             Offset = new Point(-(w * 3 / 4), GapY);
         }
 
-        /// <summary>Returns true when anything visible changed.</summary>
-        public bool Update(PointLatLng pos, string[] lines, float climbMs, bool warn)
+        /// <summary>Returns true when anything visible changed. <paramref name="climbMs"/> (m/s) picks
+        /// the VSI symbol; <paramref name="climbShown"/> is the same rate in <paramref name="climbUnit"/>.</summary>
+        public bool Update(PointLatLng pos, string[] lines, float climbMs, float climbShown, string climbUnit, bool warn)
         {
             var changed = Position != pos || warn != _warn || Math.Abs(climbMs - _climb) >= 0.05f ||
+                          Math.Abs(climbShown - _climbShown) >= 0.05f || climbUnit != _climbUnit ||
                           lines.Length != _lines.Length;
             if (!changed)
                 for (int i = 0; i < lines.Length; i++)
@@ -81,7 +86,15 @@ namespace MissionPlanner.CustomGcs
                 foreach (var l in lines)
                     tw = Math.Max(tw, Measure.MeasureString(l, TextFont).Width);
             var textWidth = (int)Math.Ceiling(tw) + Pad * 2;
-            var relayout = lines.Length != _lines.Length || textWidth != _textWidth;
+            float vw;
+            lock (Measure)
+                vw = Math.Max(Measure.MeasureString(climbUnit, VsiFont).Width,
+                    Measure.MeasureString(Math.Abs(climbShown).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), VsiFont).Width);
+            var vsiWidth = Math.Max(VsiMinWidth, (int)Math.Ceiling(vw) + 6);
+            var relayout = lines.Length != _lines.Length || textWidth != _textWidth || vsiWidth != _vsiWidth;
+            _vsiWidth = vsiWidth;
+            _climbShown = climbShown;
+            _climbUnit = climbUnit;
             _textWidth = textWidth;
             _lines = lines;
             _climb = climbMs;
@@ -114,7 +127,7 @@ namespace MissionPlanner.CustomGcs
             // VSI mini panel
             var vx = x + bw + 2;
             using (var back = new SolidBrush(VsiBack))
-                g.FillRectangle(back, vx, y, VsiWidth, h);
+                g.FillRectangle(back, vx, y, _vsiWidth, h);
 
             Color c;
             string sym;
@@ -122,7 +135,7 @@ namespace MissionPlanner.CustomGcs
             else if (_climb < -0.3f) { c = Color.OrangeRed; sym = "▼"; }
             else { c = Color.Gray; sym = "●"; }
 
-            var cx = vx + VsiWidth / 2f;
+            var cx = vx + _vsiWidth / 2f;
             using (var b = new SolidBrush(c))
             using (var symFont = new Font("Segoe UI Symbol", 11f, FontStyle.Bold))
             {
@@ -131,11 +144,11 @@ namespace MissionPlanner.CustomGcs
             }
             using (var b = new SolidBrush(Color.FromArgb(120, 200, 255)))
             {
-                var v = Math.Abs(_climb).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+                var v = Math.Abs(_climbShown).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
                 var vs = g.MeasureString(v, VsiFont);
                 g.DrawString(v, VsiFont, b, cx - vs.Width / 2, y + h - 2 * LineH + 2);
-                var us = g.MeasureString("m/s", VsiFont);
-                g.DrawString("m/s", VsiFont, b, cx - us.Width / 2, y + h - LineH + 1);
+                var us = g.MeasureString(_climbUnit, VsiFont);
+                g.DrawString(_climbUnit, VsiFont, b, cx - us.Width / 2, y + h - LineH + 1);
             }
         }
     }

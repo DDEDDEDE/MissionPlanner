@@ -12,15 +12,22 @@ using CustomMessageBox = MissionPlanner.MsgBox.CustomMessageBox;
 
 namespace MissionPlanner.CustomGcs
 {
-    internal sealed class BatteryPanel : FlowLayoutPanel
+    /// <summary>
+    /// E13: BATT WARN/CRIT thresholds and failsafe actions. Lives in its own DATA tab ("Battery",
+    /// after Messages), so the rows are stacked vertically and wrap to the tab width.
+    /// </summary>
+    internal sealed class BatteryPanel : Panel
     {
         internal const string LowCapacity = "BATT_LOW_MAH", CriticalCapacity = "BATT_CRT_MAH";
         const string LowVoltage = "BATT_LOW_VOLT", CriticalVoltage = "BATT_CRT_VOLT";
+        static readonly Font HeaderFont = new Font("Segoe UI", 9f, FontStyle.Bold);
         readonly FlightPanelCommands _commands;
         readonly Dictionary<string, Threshold> _thresholds = new Dictionary<string, Threshold>();
         readonly Dictionary<string, ComboBox> _actions = new Dictionary<string, ComboBox>();
-        readonly Label _used = new Label { AutoSize = true };
-        readonly Label _warningLabel = MakeLabel("BATT WARN"), _criticalLabel = MakeLabel("BATT CRIT");
+        readonly FlowLayoutPanel _stack;
+        FlowLayoutPanel _row;
+        readonly Label _used = MakeLabel("");
+        readonly Label _warningLabel = MakeHeader("BATT WARN"), _criticalLabel = MakeHeader("BATT CRIT");
         readonly CheckBox _volts, _capacity;
         MAVState _vehicle;
         object _stream;
@@ -28,63 +35,101 @@ namespace MissionPlanner.CustomGcs
         bool _refreshing;
         internal event Action<string, double> ThresholdPreview;
 
-        internal static BatteryPanel Attach(Control map, FlightPanelCommands commands)
-        {
-            var panel = new BatteryPanel(commands);
-            var host = map.Parent;
-            host.Controls.Add(panel);
-            void Place()
-            {
-                panel.SetBounds(map.Left, map.Bottom - panel.Height, map.Width, panel.Height);
-                panel.BringToFront();
-            }
-            host.Resize += (s, e) => Place();
-            map.SizeChanged += (s, e) => Place();
-            Place();
-            return panel;
-        }
-
-        BatteryPanel(FlightPanelCommands commands)
+        internal BatteryPanel(FlightPanelCommands commands)
         {
             _commands = commands;
-            Height = 45;
-            WrapContents = false;
+            Dock = DockStyle.Fill;
             AutoScroll = true;
             BackColor = FloatingPanel.BodyBack;
             ForeColor = Color.White;
+            _stack = Lock(new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink, Location = Point.Empty, Padding = new Padding(4)
+            });
+            Controls.Add(_stack);
+
+            NewRow();
             _volts = AddCondition("Volt Cond", LowVoltage, CriticalVoltage);
             _capacity = AddCondition("Cap Cond", LowCapacity, CriticalCapacity);
-            Controls.Add(_warningLabel);
+            NewRow().Controls.Add(_warningLabel);
+            NewRow();
             AddThreshold(LowVoltage, "V", 0.1);
             AddThreshold(LowCapacity, "mAh", 10);
+            NewRow().Controls.Add(MakeLabel("Action"));
             AddAction("BATT_FS_LOW_ACT");
-            Controls.Add(_criticalLabel);
+            NewRow().Controls.Add(_criticalLabel);
+            NewRow();
             AddThreshold(CriticalVoltage, "V", 0.1);
             AddThreshold(CriticalCapacity, "mAh", 10);
+            NewRow().Controls.Add(MakeLabel("Action"));
             AddAction("BATT_FS_CRT_ACT");
-            Controls.Add(_used);
+            NewRow().Controls.Add(_used);
+
             StyleLock.Lock(this, BackColor, ForeColor);
+            Resize += (s, e) => FitRows();
+            FitRows();
             FlightPanelCommands.Tick(this, RefreshValues);
         }
 
-        static Label MakeLabel(string text) => StyleLock.Lock(new Label { Text = text, AutoSize = true },
-            FloatingPanel.BodyBack, Color.White);
+        static T Lock<T>(T control) where T : Control => StyleLock.Lock(control, FloatingPanel.BodyBack, Color.White);
+
+        static Label MakeLabel(string text) =>
+            Lock(new Label { Text = text, AutoSize = true, Margin = new Padding(3, 6, 3, 0) });
+
+        static Label MakeHeader(string text) =>
+            Lock(new Label { Text = text, AutoSize = true, Font = HeaderFont, Margin = new Padding(3, 8, 3, 0) });
+
+        /// <summary>Starts a new line; its items wrap when the tab is narrower than the line.</summary>
+        FlowLayoutPanel NewRow()
+        {
+            _row = Lock(new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.LeftToRight, WrapContents = true, AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty
+            });
+            _stack.Controls.Add(_row);
+            return _row;
+        }
+
+        /// <summary>Caps every line at the visible width so the line wraps instead of being cut.</summary>
+        void FitRows()
+        {
+            int width = Math.Max(80, ClientSize.Width - _stack.Padding.Horizontal - 2);
+            foreach (Control row in _stack.Controls)
+            {
+                row.MaximumSize = new Size(width, 0);
+                foreach (Control item in row.Controls)
+                    if (item is ComboBox list && list.Tag is int wanted)
+                        list.Width = Math.Max(60, Math.Min(wanted, width - 8));
+            }
+        }
 
         CheckBox AddCondition(string text, string low, string critical)
         {
-            var box = new CheckBox { Text = text, AutoSize = true };
-            Controls.Add(box);
+            var box = Lock(new CheckBox { Text = text, AutoSize = true, Margin = new Padding(3, 3, 12, 3) });
+            _row.Controls.Add(box);
             box.Click += async (s, e) => await SetCondition(low, critical, box.Checked);
             return box;
         }
 
         void AddThreshold(string key, string unit, double step)
         {
-            var input = new DragNumber(step) { Width = 55, AccessibleName = key };
+            var input = new DragNumber(step) { Width = 60, AccessibleName = key };
             var percent = MakeLabel("");
-            Controls.Add(MakeLabel(unit));
-            Controls.Add(input);
-            Controls.Add(percent);
+            // unit, value and percent stay together when the line wraps
+            var group = Lock(new FlowLayoutPanel
+            {
+                WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Margin = new Padding(0, 0, 8, 0)
+            });
+            var unitLabel = MakeLabel(unit);
+            unitLabel.MinimumSize = new Size(30, 0);
+            group.Controls.Add(unitLabel);
+            group.Controls.Add(input);
+            percent.MinimumSize = new Size(36, 0);
+            group.Controls.Add(percent);
+            _row.Controls.Add(group);
             _thresholds.Add(key, new Threshold(input, percent));
             input.Preview += value =>
             {
@@ -96,9 +141,9 @@ namespace MissionPlanner.CustomGcs
 
         void AddAction(string key)
         {
-            var list = new ComboBox { Width = 94, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = key };
+            var list = new ComboBox { Width = 120, Tag = 120, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = key };
             _actions.Add(key, list);
-            Controls.Add(list);
+            _row.Controls.Add(list);
             list.SelectionChangeCommitted += async (s, e) =>
             {
                 var port = FlightPanelCommands.Connected;
@@ -113,6 +158,18 @@ namespace MissionPlanner.CustomGcs
                             await Set(target, key, option.Key);
                     }, ok => Finish(ok, null));
             };
+        }
+
+        /// <summary>Sizes an action list to its longest option so names such as "Loiter to QLand" are not cut.</summary>
+        void FitActionList(ComboBox list)
+        {
+            int widest = 0;
+            foreach (KeyValuePair<int, string> option in list.Items)
+                widest = Math.Max(widest, TextRenderer.MeasureText(option.Value ?? "", list.Font).Width);
+            int wanted = Math.Max(90, widest + SystemInformation.VerticalScrollBarWidth + 12);
+            list.Tag = wanted;
+            list.DropDownWidth = wanted;
+            FitRows();
         }
 
         internal static bool Has(MAVState v, string key) => v?.param.ContainsKey(key) == true;
@@ -172,9 +229,14 @@ namespace MissionPlanner.CustomGcs
                     list.DisplayMember = "Value";
                     foreach (var option in ParameterMetaDataRepository.GetParameterOptionsInt(pair.Key,
                         v.cs.firmware.ToString())) list.Items.Add(option);
+                    FitActionList(list);
                 }
                 int index = list.Items.Cast<KeyValuePair<int, string>>().ToList().FindIndex(entry => entry.Key == current);
-                if (index < 0) index = list.Items.Add(new KeyValuePair<int, string>(current, current.ToString()));
+                if (index < 0)
+                {
+                    index = list.Items.Add(new KeyValuePair<int, string>(current, current.ToString()));
+                    FitActionList(list);
+                }
                 if (!list.DroppedDown) list.SelectedIndex = index;
                 list.Enabled &= list.Items.Count > 1;
             }
