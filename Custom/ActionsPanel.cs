@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using MissionPlanner.ArduPilot;
+using MissionPlanner.Comms;
 using MissionPlanner.GCSViews;
 using MissionPlanner.Utilities;
 using CustomMessageBox = MissionPlanner.MsgBox.CustomMessageBox;
@@ -23,19 +24,45 @@ namespace MissionPlanner.CustomGcs
             }
         }
 
-        internal static bool IsCurrent(MAVLinkInterface port, MAVState vehicle) =>
-            port != null && ReferenceEquals(port, Connected) && ReferenceEquals(port.MAV, vehicle);
+        internal sealed class Target : IDisposable
+        {
+            internal readonly MAVLinkInterface Port;
+            internal readonly MAVState Vehicle;
+            internal readonly uint SysId;
+            internal readonly byte CompId;
+            readonly ICommsSerial _stream;
+            volatile bool _closed;
 
-        internal async Task Run(MAVLinkInterface port, MAVState vehicle, Func<Task<bool>> send, Action<bool> finished)
+            internal Target(MAVLinkInterface port, MAVState vehicle)
+            {
+                Port = port;
+                Vehicle = vehicle;
+                SysId = vehicle.sysid;
+                CompId = vehicle.compid;
+                _stream = port.BaseStream;
+                port.CommsClose += OnClose;
+            }
+
+            void OnClose(object sender, EventArgs args) => _closed = true;
+
+            internal bool Current => !_closed && ReferenceEquals(Port, Connected) &&
+                ReferenceEquals(_stream, Port.BaseStream) && ReferenceEquals(Vehicle, Port.MAV) &&
+                SysId == Vehicle.sysid && CompId == Vehicle.compid &&
+                (DateTime.UtcNow - Vehicle.lastvalidpacket).TotalSeconds < 5;
+
+            public void Dispose() => Port.CommsClose -= OnClose;
+        }
+
+        internal async Task Run(Target target, Func<Task<bool>> send, Action<bool> finished)
         {
             if (Busy) return;
             Busy = true;
             bool ok = false;
             try
             {
-                for (int i = 0; i < 30 && IsCurrent(port, vehicle) && port.giveComport; i++)
+                for (int i = 0; i < 30 && target.Current && target.Port.giveComport; i++)
                     await Task.Delay(100);
-                if (IsCurrent(port, vehicle) && !port.giveComport) ok = await send();
+                if (target.Current && !target.Port.giveComport) ok = await send() && target.Current;
             }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning(ex.Message); }
             finally
@@ -122,7 +149,7 @@ namespace MissionPlanner.CustomGcs
                 () => Send(_altitude, HasGuidedTarget, SetAltitude));
             _radius = new Row(table, 2, "Loiter R (m)", Color.FromArgb(180, 140, 255),
                 () => Send(_radius, v => RadiusParameter(v) != null,
-                (p, v, value) => p.setParamAsync(v.sysid, v.compid, RadiusParameter(v), value)));
+                (target, value) => target.Port.setParamAsync(target.SysId, target.CompId, RadiusParameter(target.Vehicle), value)));
             table.Controls.Add(_fly, 0, 3);
             table.SetColumnSpan(_fly, 4);
             _fly.Click += (s, e) => Fly();
@@ -175,26 +202,30 @@ namespace MissionPlanner.CustomGcs
             _fly.Enabled = vehicle != null && !_commands.Busy;
         }
 
-        Task Send(Row row, Func<MAVState, bool> available, Func<MAVLinkInterface, MAVState, float, Task<bool>> send)
+        async Task Send(Row row, Func<MAVState, bool> available, Func<FlightPanelCommands.Target, float, Task<bool>> send)
         {
             var port = FlightPanelCommands.Connected;
             var vehicle = port?.MAV;
-            if (!available(vehicle) || !row.Number.TryRead(out var value)) return Task.CompletedTask;
-            return _commands.Run(port, vehicle, () => available(vehicle)
-                ? send(port, vehicle, (float)value) : Task.FromResult(false), ok =>
+            if (!ReferenceEquals(vehicle, _vehicle) || !available(vehicle) || !row.Number.TryRead(out var value)) return;
+            var guidedAtClick = vehicle.GuidedMode;
+            using (var target = new FlightPanelCommands.Target(port, vehicle))
+                await _commands.Run(target, () => !IsDisposed && available(vehicle) &&
+                    (row != _altitude || vehicle.GuidedMode.Equals(guidedAtClick))
+                    ? send(target, (float)value) : Task.FromResult(false), ok =>
             {
-                if (!IsDisposed) row.Result(ok);
+                if (!IsDisposed && target.Current)
+                    row.Result(ok, row != _altitude || vehicle.cs.firmware == Firmwares.ArduPlane);
             });
         }
 
-        static Task<bool> SetSpeed(MAVLinkInterface port, MAVState v, float speed) =>
-            speed > 0 ? port.doCommandAsync(v.sysid, v.compid, MAVLink.MAV_CMD.DO_CHANGE_SPEED,
-                v.cs.firmware == Firmwares.ArduPlane ? 0 : 1, speed, -1, 0, 0, 0, 0) : Task.FromResult(false);
+        static Task<bool> SetSpeed(FlightPanelCommands.Target target, float speed) =>
+            speed > 0 ? target.Port.doCommandAsync(target.SysId, target.CompId, MAVLink.MAV_CMD.DO_CHANGE_SPEED,
+                target.Vehicle.cs.firmware == Firmwares.ArduPlane ? 0 : 1, speed, -1, 0, 0, 0, 0) : Task.FromResult(false);
 
-        static Task<bool> SetAltitude(MAVLinkInterface port, MAVState v, float altitude)
+        Task<bool> SetAltitude(FlightPanelCommands.Target selection, float altitude)
         {
-            var target = v.GuidedMode;
-            return SetTarget(port, v, target.x / 1e7, target.y / 1e7, altitude, (MAVLink.MAV_FRAME)target.frame);
+            var target = selection.Vehicle.GuidedMode;
+            return SetTarget(selection, target.x / 1e7, target.y / 1e7, altitude, (MAVLink.MAV_FRAME)target.frame);
         }
 
         async void Fly()
@@ -202,12 +233,20 @@ namespace MissionPlanner.CustomGcs
             var port = FlightPanelCommands.Connected;
             var vehicle = port?.MAV;
             if (vehicle == null || _commands.Busy) return;
+            using (var selection = new FlightPanelCommands.Target(port, vehicle))
+                await Fly(selection);
+        }
+
+        async Task Fly(FlightPanelCommands.Target selection)
+        {
+            var vehicle = selection.Vehicle;
+            if (!selection.Current) return;
             string location = "";
             if (MissionPlanner.Controls.InputBox.Show("Enter Fly To Coords", "Enter latitude;longitude;altitude",
                 ref location) != DialogResult.OK) return;
             var parts = location.Split(';');
             if (!GuidedAssist.TryCoordinates(parts, out var parsed) ||
-                !FlightPanelCommands.IsCurrent(port, vehicle)) return;
+                !selection.Current || IsDisposed) return;
             parts = parsed.Split(';');
             var latitude = double.Parse(parts[0], CultureInfo.InvariantCulture);
             var longitude = double.Parse(parts[1], CultureInfo.InvariantCulture);
@@ -216,29 +255,38 @@ namespace MissionPlanner.CustomGcs
             var altitude = parts.Length == 3 ? float.Parse(parts[2], CultureInfo.InvariantCulture) /
                 CurrentState.multiplieralt : HasGuidedTarget(vehicle) ? vehicle.GuidedMode.z :
                 vehicle.cs.alt / CurrentState.multiplieralt;
-            await _commands.Run(port, vehicle, async () =>
+            await _commands.Run(selection, async () =>
             {
-                if (!IsGuided(vehicle)) port.setMode(vehicle.sysid, vehicle.compid, "GUIDED");
-                for (int i = 0; i < 30 && !IsGuided(vehicle) && FlightPanelCommands.IsCurrent(port, vehicle); i++)
+                if (IsDisposed) return false;
+                if (!IsGuided(vehicle)) selection.Port.setMode(selection.SysId, selection.CompId, "GUIDED");
+                for (int i = 0; i < 30 && !IsGuided(vehicle) && selection.Current && !IsDisposed; i++)
                     await Task.Delay(100);
-                return IsGuided(vehicle) && FlightPanelCommands.IsCurrent(port, vehicle) &&
-                    await SetTarget(port, vehicle, latitude, longitude, altitude, frame);
+                return await SetTarget(selection, latitude, longitude, altitude, frame);
             }, ok =>
             {
                 if (!ok && !IsDisposed) CustomMessageBox.Show("GUIDED 이동 명령을 적용하지 못했습니다.", "Fly to Coords");
             });
         }
 
-        static async Task<bool> SetTarget(MAVLinkInterface port, MAVState vehicle, double lat, double lon,
+        async Task<bool> SetTarget(FlightPanelCommands.Target selection, double lat, double lon,
             float altitude, MAVLink.MAV_FRAME frame)
         {
-            if (vehicle.cs.firmware == Firmwares.ArduPlane)
+            if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) ||
+                float.IsNaN(altitude) || float.IsInfinity(altitude)) return false;
+            bool plane = selection.Vehicle.cs.firmware == Firmwares.ArduPlane;
+            // The position-target helper ignores coordinates on either zero axis.
+            if (!plane && (lat == 0 || lon == 0)) return false;
+            bool Ready() => !IsDisposed && selection.Current && !selection.Port.giveComport && IsGuided(selection.Vehicle);
+            if (!Ready()) return false;
+            GuidedTargetBus.Notify(this);
+            if (!Ready()) return false;
+            if (plane)
             {
                 var target = new Locationwp { lat = lat, lng = lon, alt = altitude, id = (ushort)MAVLink.MAV_CMD.WAYPOINT };
-                return await port.setWPAsync(vehicle.sysid, vehicle.compid, target, 0, frame, current: 2, use_int: true) ==
+                return await selection.Port.setWPAsync(selection.SysId, selection.CompId, target, 0, frame, current: 2, use_int: true) ==
                     MAVLink.MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED;
             }
-            port.setPositionTargetGlobalInt(vehicle.sysid, vehicle.compid, true, false, false, false,
+            selection.Port.setPositionTargetGlobalInt(selection.SysId, selection.CompId, true, false, false, false,
                 frame, lat, lon, altitude, 0, 0, 0, 0, 0);
             return true;
         }
@@ -249,7 +297,7 @@ namespace MissionPlanner.CustomGcs
             readonly Label _label, _target;
             readonly Button _set = new Button { Text = "Set", AutoSize = true };
             DateTime _feedbackUntil;
-            bool _success;
+            Color _feedback;
 
             internal Row(TableLayoutPanel table, int row, string name, Color targetColor, Func<Task> send)
             {
@@ -267,9 +315,9 @@ namespace MissionPlanner.CustomGcs
                 Number.Display(0);
             }
 
-            internal void Result(bool ok)
+            internal void Result(bool ok, bool acknowledged)
             {
-                _success = ok;
+                _feedback = !ok ? Color.Red : acknowledged ? Color.LimeGreen : Color.DodgerBlue;
                 _feedbackUntil = DateTime.UtcNow.AddSeconds(1.5);
             }
 
@@ -286,7 +334,7 @@ namespace MissionPlanner.CustomGcs
                 if (_feedbackUntil == default) return;
                 var remaining = (_feedbackUntil - DateTime.UtcNow).TotalMilliseconds;
                 FlightPanelCommands.Paint(Number, remaining > 0 && (int)(remaining / 250) % 2 == 0
-                    ? (_success ? Color.LimeGreen : Color.Red) : Color.White);
+                    ? _feedback : Color.White);
                 if (remaining <= 0) _feedbackUntil = default;
             }
         }

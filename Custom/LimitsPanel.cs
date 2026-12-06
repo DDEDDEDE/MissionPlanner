@@ -69,11 +69,13 @@ namespace MissionPlanner.CustomGcs
             };
             _lowSet.Click += async (s, e) =>
             {
-                if (_low.TryRead(out var value)) await battery.SetThreshold(BatteryPanel.LowCapacity, value);
+                if (ReferenceEquals(_lastVehicle, FlightPanelCommands.Connected?.MAV) && _low.TryRead(out var value))
+                    await battery.SetThreshold(BatteryPanel.LowCapacity, value);
             };
             _criticalSet.Click += async (s, e) =>
             {
-                if (_critical.TryRead(out var value)) await battery.SetThreshold(BatteryPanel.CriticalCapacity, value);
+                if (ReferenceEquals(_lastVehicle, FlightPanelCommands.Connected?.MAV) && _critical.TryRead(out var value))
+                    await battery.SetThreshold(BatteryPanel.CriticalCapacity, value);
             };
             _apply.Click += (s, e) => ApplyTerrain();
             battery.ThresholdPreview += LoadFuelPreview;

@@ -23,6 +23,7 @@ namespace MissionPlanner.CustomGcs
         readonly Label _warningLabel = MakeLabel("BATT WARN"), _criticalLabel = MakeLabel("BATT CRIT");
         readonly CheckBox _volts, _capacity;
         MAVState _vehicle;
+        object _stream;
         double _initialVoltage;
         bool _refreshing;
         internal event Action<string, double> ThresholdPreview;
@@ -102,8 +103,10 @@ namespace MissionPlanner.CustomGcs
             {
                 var port = FlightPanelCommands.Connected;
                 var vehicle = port?.MAV;
-                if (!Has(vehicle, key) || !(list.SelectedItem is KeyValuePair<int, string> option)) return;
-                await _commands.Run(port, vehicle, () => Set(port, vehicle, key, option.Key), ok => Finish(ok, null));
+                if (!ReferenceEquals(vehicle, _vehicle) || !Has(vehicle, key) ||
+                    !(list.SelectedItem is KeyValuePair<int, string> option)) return;
+                using (var target = new FlightPanelCommands.Target(port, vehicle))
+                    await _commands.Run(target, () => Set(target, key, option.Key), ok => Finish(ok, null));
             };
         }
 
@@ -126,10 +129,13 @@ namespace MissionPlanner.CustomGcs
 
         void RefreshValues()
         {
-            var v = FlightPanelCommands.Connected?.MAV;
-            if (!ReferenceEquals(_vehicle, v))
+            var port = FlightPanelCommands.Connected;
+            var v = port?.MAV;
+            var stream = port?.BaseStream;
+            if (!ReferenceEquals(_vehicle, v) || !ReferenceEquals(_stream, stream))
             {
                 _vehicle = v;
+                _stream = stream;
                 _restore.Clear();
                 _initialVoltage = 0;
                 foreach (var action in _actions.Values) action.Items.Clear();
@@ -209,7 +215,7 @@ namespace MissionPlanner.CustomGcs
         {
             var port = FlightPanelCommands.Connected;
             var v = port?.MAV;
-            if (_refreshing || _commands.Busy || !Has(v, key)) return;
+            if (_refreshing || _commands.Busy || !ReferenceEquals(v, _vehicle) || !Has(v, key)) return;
             var voltage = key.EndsWith("_VOLT", StringComparison.Ordinal);
             var low = voltage ? LowVoltage : LowCapacity;
             var critical = voltage ? CriticalVoltage : CriticalCapacity;
@@ -222,14 +228,17 @@ namespace MissionPlanner.CustomGcs
                 CustomMessageBox.Show(warning, "Battery");
                 return;
             }
-            await _commands.Run(port, v, () => Set(port, v, key, value), ok => Finish(ok, key));
+            using (var target = new FlightPanelCommands.Target(port, v))
+                await _commands.Run(target, () =>
+                    ValidPair(key == low ? value : Value(v, low), key == critical ? value : Value(v, critical))
+                        ? Set(target, key, value) : Task.FromResult(false), ok => Finish(ok, key));
         }
 
         async Task SetCondition(string low, string critical, bool enable)
         {
             var port = FlightPanelCommands.Connected;
             var v = port?.MAV;
-            if (_commands.Busy || !Has(v, low) || !Has(v, critical)) return;
+            if (_commands.Busy || !ReferenceEquals(v, _vehicle) || !Has(v, low) || !Has(v, critical)) return;
             if (!enable)
             {
                 if (Value(v, low) > 0) _restore[low] = Value(v, low);
@@ -237,17 +246,24 @@ namespace MissionPlanner.CustomGcs
             }
             _restore.TryGetValue(low, out var lowValue);
             _restore.TryGetValue(critical, out var criticalValue);
-            await _commands.Run(port, v, async () =>
+            using (var target = new FlightPanelCommands.Target(port, v))
+                await _commands.Run(target, async () =>
             {
                 if (enable && !ValidPair(lowValue, criticalValue)) return false;
-                if (enable) return await Set(port, v, low, lowValue) && await Set(port, v, critical, criticalValue);
-                return await Set(port, v, critical, 0) && await Set(port, v, low, 0);
+                if (enable)
+                {
+                    if (!ValidPair(lowValue, Value(v, critical))) return false;
+                    return await Set(target, low, lowValue) && ValidPair(Value(v, low), criticalValue) &&
+                        await Set(target, critical, criticalValue);
+                }
+                return await Set(target, critical, 0) && await Set(target, low, 0);
             }, ok => Finish(ok, null));
         }
 
-        static async Task<bool> Set(MAVLinkInterface port, MAVState v, string key, float value) =>
-            FlightPanelCommands.IsCurrent(port, v) && await port.setParamAsync(v.sysid, v.compid, key, value) &&
-            Value(v, key).Equals(value);
+        async Task<bool> Set(FlightPanelCommands.Target target, string key, float value) =>
+            !IsDisposed && target.Current && !target.Port.giveComport && Has(target.Vehicle, key) &&
+            await target.Port.setParamAsync(target.SysId, target.CompId, key, value) &&
+            target.Current && Value(target.Vehicle, key).Equals(value);
 
         void Finish(bool ok, string key, bool report = true)
         {
