@@ -2,7 +2,8 @@
 
 - 기준 문서: `docs/custom-gcs/SPEC.md` (각 기능의 동작 정의). 이 문서는 **남은 작업 목록 + 어디에 어떻게 구현할지**를 정리한다.
 - 작성일: 2026-12-06 / 브랜치 `custom-gcs` / 기준 커밋 `7cb202cb`
-- **갱신: 2026-12-06 — Orca 워커 2개(Claude `조수`, Codex `codex-d`)로 E/F/D/G4/J 진행, 상호 교차 리뷰 후 `integrate/workers` 에서 병합·SITL 통합 검증, `custom-gcs` = `bd9d48bd`.** 아래 "완료 현황"이 현재 상태다. 각 단계 표의 "구현 방향"은 기록으로 남긴다.
+- **갱신: 2026-12-06 — Orca 워커 2개(Claude `조수`, Codex `codex-d`)로 E/F/D/G4/J 진행, 상호 교차 리뷰 후 `integrate/workers` 에서 병합·SITL 통합 검증, `custom-gcs` = `bd9d48bd`.**
+- **갱신: 2026-12-06 (2차) — Orca 워커 `fix-data`(Claude, 사용자 수정 1·2·3·5)와 `map3d`(Codex, 수정 4: VWorld 2D/3D)를 `custom-gcs` 에 병합, `InitMap3D()` 훅 추가. 전체 Release 빌드 오류 0, MSTest 134 통과/7 실패(네트워크·보드 감지 테스트, 병합 전과 동일)/12 건너뜀, SITL `-I4` 통합 확인.** 아래 "완료 현황"이 현재 상태다. 각 단계 표의 "구현 방향"은 기록으로 남긴다.
 - 진행 순서: E 나머지 → F → D → G → J 나머지 (SPEC 순서 유지)
 - 상세 문서: `G_DESIGN.md` (G1~G3 설계, 결정 대기), `J2_J3_NOTES.md` (J2 구현 근거, J3 보류 사유)
 
@@ -34,7 +35,9 @@
 | E1 빠른 명령, DragNumber, E8 Actions, E13 배터리, E9 Limits, E14 남은 비행 | 완료 (SITL 실제 창 확인) | 비행 중 위험 명령 경고, 배터리 failsafe 변경 확인·armed 차단, 오래된 GUIDED 목표 재사용 금지 |
 | F1 Mission Alt Profile, F2 Undo/Redo, F3 Alt Warn, F4 Terrain Avoidance | 완료 | `AltProfileRenderer` 로 DATA/PLAN 공용(DATA 회귀 PNG 해시 일치). F4/E9 공용 `MissionAltShift`: NAV 화이트리스트, 0 m 이하 거부 |
 | D1/D3 Slider Tuning, D2 PID 매뉴얼, D4 AutoTune, D5 Notch, D7 파라미터 한글화(197개) | 완료 | D1 PID 표는 `pid_tuning_reference.md` 값 채택(매뉴얼에 공칭 표 없음). FFT Setup 은 SETUP·CONFIG 둘 다 |
-| G4 지도 공급자 | 완료 | VWorld/NGII(EPSG:5179)/Esri, CONFIG "지도 API 키". VWorld·NGII 실제 타일은 키 입력 후 확인 필요 |
+| G4 지도 공급자 | 완료 | VWorld/VWorld Satellite/VWorld Hybrid, NGII(EPSG:5179), Esri. 키는 CONFIG > "지도 API 키" (설정 `Custom_VWorldKey`/`Custom_NgiiKey`). VWorld·NGII 실제 타일은 키 입력 후 확인 필요 |
+| 3D 지도 (원본 net461 이식) | 완료 (SITL 확인) | `Custom/Map3D/` — WebView2 1.0.2903.40 + 원본 `map3d.html`(CesiumJS) 그대로, C# 쪽 메시지 연동만 재작성. DATA·PLAN 지도 오른쪽 위 2D/3D 버튼(DATA 훅 `InitMap3D()`). 기체 모델 8종, 미션·구역, 추적/FPV 카메라, flyTo, 정보 박스, 영상 VWorld/Esri/NGII. 3D 우클릭 Fly to Here 는 기존 GUIDED 안전 규칙(기체 고정·확인창·`GuidedTargetBus` 취소) 적용. 제외: Group Swarm, Mothership, 시험 코스, 추락 표시, 다중 목표, 리플레이, HUD FPV 캡처 |
+| 사용자 수정 (fix-data) | 완료 (SITL 확인) | E13 BATT WARN/CRIT → Messages 다음 "Battery" 탭. E10 정보 박스가 CONFIG > Planner 단위 사용. E14 남은 비행을 Compass 창 안(홈 거리 아래)으로 이동, Compass 최소 168×168. E7 종료 시 Compass 체크가 꺼진 채 저장되던 버그 수정. F1 PLAN WP 표↔고도 차트 사이 드래그 바(각 최소 200 px, 비율 저장, 더블클릭 45%) |
 | J1 빌드 정보·업데이트, J2 Guided 보조, J6 messageHigh 쿨다운 | 완료 | J1: upstream 자동 업데이트 차단(포크 덮어쓰기 방지). J6: 안전 경고는 억제 예외, MSTest 12개 |
 | StyleLock, Read WP, 연결 시 미션 자동 읽기 | 완료 | SPEC 외 추가 |
 | **남음** | D6 Quick 탭 경고 색, G1/G2/G3 (설계만, `G_DESIGN.md` 결정 대기), J3 (동작 정의 부족), J7 (보류) | |
@@ -124,6 +127,9 @@ E 단계 권장 묶음
 - 매뉴얼 p.36 vs p.39 E8 CIRCLE 가용 여부 불일치 (현재 상세 표대로 제외).
 
 ## 알려진 문제
+
+- 미확인 (2026-12-06 병합분): VWorld·NGII 실제 영상(2D·3D, 키 필요), 3D 다중 기체 표시, 3D 에서 실제 GUIDED 전송, WebView2 런타임 없을 때 안내 문구, 실행 중 단위 변경 즉시 반영, F1 드래그 바 실제 마우스 조작. PLAN WP 패널 높이는 MP 가 저장하지 않아 재시작 시 기본값.
+- VWorld 키는 발급 시 등록한 서비스 URL 기준으로 검사될 수 있다. 3D 페이지는 기본 `https://map3d.local/` 로 열리며, 다른 도메인으로 등록했다면 설정 `VWorldReferer` 에 그 도메인을 넣으면 그 호스트로 연다 (UI 없음, config.xml 직접 편집).
 
 - QuadPlane SITL 시험 미션에서 WP4 이후 70 m 제자리 호버링이 발생했다 (Alt Profile 과 무관, 원인 미확인). 다음 시험에서는 미션 고도·거리를 바꾸거나 Plane 모델로 확인한다.
 - ~~E3 통계 오버레이·버튼 클릭 미확인~~ → 2026-12-06 SITL 확인 완료.
