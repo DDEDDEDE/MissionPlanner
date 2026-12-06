@@ -2,7 +2,9 @@
 
 - 기준 문서: `docs/custom-gcs/SPEC.md` (각 기능의 동작 정의). 이 문서는 **남은 작업 목록 + 어디에 어떻게 구현할지**를 정리한다.
 - 작성일: 2026-12-06 / 브랜치 `custom-gcs` / 기준 커밋 `7cb202cb`
+- **갱신: 2026-12-06 — Orca 워커 2개(Claude `조수`, Codex `codex-d`)로 E/F/D/G4/J 진행, 상호 교차 리뷰 후 `integrate/workers` 에서 병합·SITL 통합 검증, `custom-gcs` = `bd9d48bd`.** 아래 "완료 현황"이 현재 상태다. 각 단계 표의 "구현 방향"은 기록으로 남긴다.
 - 진행 순서: E 나머지 → F → D → G → J 나머지 (SPEC 순서 유지)
+- 상세 문서: `G_DESIGN.md` (G1~G3 설계, 결정 대기), `J2_J3_NOTES.md` (J2 구현 근거, J3 보류 사유)
 
 ## 0. 공통 규칙 (지금까지 확정된 것)
 
@@ -24,10 +26,18 @@
 
 | ID | 상태 | 비고 |
 |---|---|---|
-| J4 FloatingPanel, J5 MessageBox | 완료 | |
-| E2 Alt Profile, E3 통계, E4 SITL Rst, E5 Script | 완료 (SITL 확인) | Disarm 시 통계 오버레이, 버튼 클릭 동작은 미확인 |
-| E11 착륙 마커 | 마커만 완료 | 우클릭 메뉴 남음 |
+| J4 FloatingPanel, J5 MessageBox | 완료 | FloatingPanel 첫 표시 (0,0) 위치 버그 수정, TitleDoubleClick/ShowInactive 추가 |
+| E2 Alt Profile, E3 통계, E5 Script | 완료 (SITL 확인) | E3 통계 박스 클램프, Disarm 오버레이·Clear/Save 확인. E5 깜박임은 MAV_CMD_SCRIPTING ACK 수신 시 중지(10 s 타임아웃) |
+| E4 SITL Rst | 완료 | 직접 시작한 SITL 링크일 때만 활성, 실제 RemoteEndPoint 따라 재연결. Windows SITL 재시작은 UAC 문제로 끝까지 미검증 |
+| E15 Copy Coords, E11 Land Here | 완료 (SITL 확인) | E11: 기체·연결 고정, 목표 수락 확인, 3 m 도착, 다른 GUIDED 목표(`GuidedTargetBus`)·모드 변경·링크 끊김 시 취소 |
+| E6 Message 팝아웃, E7 나침반, E10 Info Box, E12 HUD, E16 10 Hz CSV | 완료 (SITL 확인) | E10 내용은 매뉴얼 §16 기준(armed·배터리 제외) |
+| E1 빠른 명령, DragNumber, E8 Actions, E13 배터리, E9 Limits, E14 남은 비행 | 완료 (SITL 실제 창 확인) | 비행 중 위험 명령 경고, 배터리 failsafe 변경 확인·armed 차단, 오래된 GUIDED 목표 재사용 금지 |
+| F1 Mission Alt Profile, F2 Undo/Redo, F3 Alt Warn, F4 Terrain Avoidance | 완료 | `AltProfileRenderer` 로 DATA/PLAN 공용(DATA 회귀 PNG 해시 일치). F4/E9 공용 `MissionAltShift`: NAV 화이트리스트, 0 m 이하 거부 |
+| D1/D3 Slider Tuning, D2 PID 매뉴얼, D4 AutoTune, D5 Notch, D7 파라미터 한글화(197개) | 완료 | D1 PID 표는 `pid_tuning_reference.md` 값 채택(매뉴얼에 공칭 표 없음). FFT Setup 은 SETUP·CONFIG 둘 다 |
+| G4 지도 공급자 | 완료 | VWorld/NGII(EPSG:5179)/Esri, CONFIG "지도 API 키". VWorld·NGII 실제 타일은 키 입력 후 확인 필요 |
+| J1 빌드 정보·업데이트, J2 Guided 보조, J6 messageHigh 쿨다운 | 완료 | J1: upstream 자동 업데이트 차단(포크 덮어쓰기 방지). J6: 안전 경고는 억제 예외, MSTest 12개 |
 | StyleLock, Read WP, 연결 시 미션 자동 읽기 | 완료 | SPEC 외 추가 |
+| **남음** | D6 Quick 탭 경고 색, G1/G2/G3 (설계만, `G_DESIGN.md` 결정 대기), J3 (동작 정의 부족), J7 (보류) | |
 
 ---
 
@@ -101,11 +111,23 @@ E 단계 권장 묶음
 
 ## 확인이 필요한 사항 (사용자 결정)
 
-1. 포트 5760 을 막는 Windows portproxy 규칙(`0.0.0.0:5760 → 172.31.147.198:14550`) 삭제 여부. 삭제하지 않으면 E4 SITL Rst 는 5760 재연결이 실패한다 → 현재는 `-I1`(5770) 로 시험 중. SITL Rst 가 시작 인자의 포트를 따라가도록 바꾸는 것도 방법.
-2. G4 VWorld/NGII API 키 준비.
-3. D1 기본 PID 표의 원본 참고 문서(`pid_*_reference.md`) 확보 여부. 없으면 ArduPilot 권장 초기값 기준으로 작성.
+해결됨 (2026-12-06 결정):
+1. ~~portproxy 규칙~~ → 규칙 유지, E4 가 실제 연결 주소를 따라가도록 코드 수정.
+2. ~~G4 API 키~~ → CONFIG "지도 API 키" 입력 버튼, 사용자가 직접 입력.
+3. ~~D1 PID 문서~~ → 매뉴얼 V1.6.3 > CHANGELOG > `net461/pid_*_reference.md` 순으로 사용.
+4. FFT Setup 메뉴는 SETUP·CONFIG 둘 다 유지. E5 Script 깜박임은 ACK 기준.
+
+남은 결정:
+- `Documents\Mission Planner\sitl\ArduPlane.exe` 의 HKCU 호환성 플래그 `~ RUNASADMIN` 삭제 여부 (있으면 SITL 시작·SITL Rst 마다 UAC 창).
+- G1~G3 (`G_DESIGN.md` 의 결정 사항), J3 동작 정의.
+- 매뉴얼 p.42–43 Q_GUIDED_MODE 표 정정 (SITL 실측: 0 = 고정익 선회, 1 = 목표 위 호버 — 매뉴얼과 반대).
+- 매뉴얼 p.36 vs p.39 E8 CIRCLE 가용 여부 불일치 (현재 상세 표대로 제외).
 
 ## 알려진 문제
 
 - QuadPlane SITL 시험 미션에서 WP4 이후 70 m 제자리 호버링이 발생했다 (Alt Profile 과 무관, 원인 미확인). 다음 시험에서는 미션 고도·거리를 바꾸거나 Plane 모델로 확인한다.
-- E3 통계 오버레이(Disarm 시점)와 Clear/SITL Rst/Script/Save 버튼 클릭 동작은 아직 SITL 에서 직접 확인하지 않았다.
+- ~~E3 통계 오버레이·버튼 클릭 미확인~~ → 2026-12-06 SITL 확인 완료.
+- Ctrl+Y: 모달 대화상자가 떠 있거나 PLAN 밖이면 upstream 단축키(EEPROM 쓰기)로 간다 (F2 Redo 와 충돌).
+- HUD 한글 문자열이 표시되지 않음, HUD 폭이 좁으면 `Guided(Q:n)` 오른쪽 잘림 (HUD.cs 수정 필요 — 1줄 훅 규칙 초과).
+- Q_GUIDED_MODE=0 에서 고정익 전환 후 정지 현상 (통합 시험은 Q_GUIDED_MODE=1 로 진행).
+- E5 DENIED/FAILED, E4 재연결 heartbeat 판정, E1 TAKEOFF NACK 복귀, Copter 경로는 코드 리뷰만 (SITL 미재현).
