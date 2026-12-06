@@ -54,9 +54,8 @@ namespace MissionPlanner.CustomGcs.AltProfile
         const int HeaderH = 22, MarginL = 42, MarginR = 44, MarginB = 18, MarginT = 8;
 
         static readonly Color ColBack = Color.FromArgb(215, 20, 24, 28);
-        static readonly Color ColGrid = Color.FromArgb(60, 255, 255, 255);
-        static readonly Color ColTerrain = Color.FromArgb(150, 120, 85, 50);
-        static readonly Color ColMission = Color.FromArgb(0, 200, 255);
+        static readonly Color ColTerrain = AltProfileRenderer.ColTerrain;
+        static readonly Color ColMission = AltProfileRenderer.ColMission;
         static readonly Color ColMin = Color.FromArgb(190, 120, 60);
         static readonly Color ColMax = Color.FromArgb(80, 200, 90);
         static readonly Color ColTraceOk = Color.FromArgb(255, 230, 80);
@@ -351,8 +350,8 @@ namespace MissionPlanner.CustomGcs.AltProfile
             y1 = _viewY1 ?? top * 1.15f + 5;
         }
 
-        float X(double km, double x0, double x1, Rectangle r) => (float)(r.Left + (km - x0) / (x1 - x0) * r.Width);
-        float Y(double alt, float y0, float y1, Rectangle r) => (float)(r.Bottom - (alt - y0) / (y1 - y0) * r.Height);
+        float X(double km, double x0, double x1, Rectangle r) => AltProfileRenderer.X(km, x0, x1, r);
+        float Y(double alt, float y0, float y1, Rectangle r) => AltProfileRenderer.Y(alt, y0, y1, r);
         double Alt(int py, float y0, float y1, Rectangle r) => y0 + (double)(r.Bottom - py) / r.Height * (y1 - y0);
         double Km(int px, double x0, double x1, Rectangle r) => x0 + (double)(px - r.Left) / r.Width * (x1 - x0);
 
@@ -369,10 +368,10 @@ namespace MissionPlanner.CustomGcs.AltProfile
             AutoRange(out var x0, out var x1, out var y0, out var y1);
 
             g.SetClip(new Rectangle(0, HeaderH, Width, Height - HeaderH));
-            DrawGrid(g, r, x0, x1, y0, y1);
+            AltProfileRenderer.DrawGrid(g, Font, r, x0, x1, y0, y1);
             g.SetClip(r);
-            DrawTerrain(g, r, x0, x1, y0, y1);
-            DrawMission(g, r, x0, x1, y0, y1);
+            AltProfileRenderer.DrawTerrain(g, Data, r, x0, x1, y0, y1);
+            AltProfileRenderer.DrawMission(g, Data, Font, r, x0, x1, y0, y1);
             DrawElectrical(g, r, x0, x1);
             DrawTrace(g, r, x0, x1, y0, y1);
             if (ShowStats) DrawStats(g, r, x0, x1, y0, y1);
@@ -385,64 +384,6 @@ namespace MissionPlanner.CustomGcs.AltProfile
             {
                 g.DrawLine(p, 2, HeaderH + 8, 8, HeaderH + 2);
                 g.DrawLine(p, 2, HeaderH + 12, 12, HeaderH + 2);
-            }
-        }
-
-        void DrawGrid(Graphics g, Rectangle r, double x0, double x1, float y0, float y1)
-        {
-            using (var pen = new Pen(ColGrid))
-            using (var br = new SolidBrush(Color.FromArgb(200, 220, 220, 220)))
-            {
-                var ystep = NiceStep((y1 - y0) / 5);
-                for (var a = Math.Ceiling(y0 / ystep) * ystep; a <= y1; a += ystep)
-                {
-                    var y = Y(a, y0, y1, r);
-                    g.DrawLine(pen, r.Left, y, r.Right, y);
-                    g.DrawString(a.ToString("0") + "m", Font, br, 2, y - 7);
-                }
-                var xstep = NiceStep((x1 - x0) / 6);
-                for (var k = Math.Ceiling(x0 / xstep) * xstep; k <= x1; k += xstep)
-                {
-                    var x = X(k, x0, x1, r);
-                    g.DrawLine(pen, x, r.Top, x, r.Bottom);
-                    g.DrawString(k.ToString(xstep < 0.1 ? "0.00" : "0.0") + "km", Font, br, x - 14, r.Bottom + 2);
-                }
-            }
-        }
-
-        static double NiceStep(double raw)
-        {
-            if (raw <= 0) return 1;
-            var mag = Math.Pow(10, Math.Floor(Math.Log10(raw)));
-            var n = raw / mag;
-            return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * mag;
-        }
-
-        void DrawTerrain(Graphics g, Rectangle r, double x0, double x1, float y0, float y1)
-        {
-            if (Data.Terrain.Count < 2) return;
-            var pts = Data.Terrain.Select(t => new PointF(X(t.Key, x0, x1, r), Y(t.Value, y0, y1, r))).ToList();
-            pts.Insert(0, new PointF(pts[0].X, r.Bottom));
-            pts.Add(new PointF(pts[pts.Count - 1].X, r.Bottom));
-            using (var br = new SolidBrush(ColTerrain))
-                g.FillPolygon(br, pts.ToArray());
-        }
-
-        void DrawMission(Graphics g, Rectangle r, double x0, double x1, float y0, float y1)
-        {
-            if (Data.Mission.Count < 2) return;
-            var pts = Data.Mission.Select(m => new PointF(X(m.DistKm, x0, x1, r), Y(m.Alt, y0, y1, r))).ToArray();
-            using (var pen = new Pen(Color.FromArgb(170, ColMission), 1.5f) { DashStyle = DashStyle.Dash })
-                g.DrawLines(pen, pts);
-            using (var br = new SolidBrush(ColMission))
-            using (var tb = new SolidBrush(Color.White))
-            {
-                for (int i = 0; i < pts.Length; i++)
-                {
-                    g.FillEllipse(br, pts[i].X - 3, pts[i].Y - 3, 6, 6);
-                    var label = Data.Mission[i].WpNo == 0 ? "H" : Data.Mission[i].WpNo.ToString();
-                    g.DrawString(label, Font, tb, pts[i].X - 4, pts[i].Y - 16);
-                }
             }
         }
 
@@ -507,18 +448,8 @@ namespace MissionPlanner.CustomGcs.AltProfile
 
         void DrawLimits(Graphics g, Rectangle r, float y0, float y1)
         {
-            DrawLimit(g, r, _maxAlt, ColMax, "Max: " + _maxAlt.ToString("0") + "m", y0, y1);
-            DrawLimit(g, r, _minAlt, ColMin, "Min: " + _minAlt.ToString("0") + "m", y0, y1);
-        }
-
-        void DrawLimit(Graphics g, Rectangle r, float alt, Color col, string text, float y0, float y1)
-        {
-            var y = Y(alt, y0, y1, r);
-            if (y < r.Top - 1 || y > r.Bottom + 1) return;
-            using (var pen = new Pen(col, 1.5f) { DashStyle = DashStyle.Dash })
-                g.DrawLine(pen, r.Left, y, r.Right, y);
-            using (var br = new SolidBrush(col))
-                g.DrawString(text, Font, br, r.Right - 70, y - 14);
+            AltProfileRenderer.DrawLimit(g, Font, r, _maxAlt, ColMax, "Max: " + _maxAlt.ToString("0") + "m", y0, y1);
+            AltProfileRenderer.DrawLimit(g, Font, r, _minAlt, ColMin, "Min: " + _minAlt.ToString("0") + "m", y0, y1);
         }
 
         void DrawLegend(Graphics g, Rectangle r)

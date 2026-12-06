@@ -32,11 +32,13 @@ namespace MissionPlanner.GCSViews
                 Application.RemoveMessageFilter(keys);
                 _planHistoryTimer.Dispose();
             };
+            InitPlanProfile();
         }
 
         void QueuePlanEdit()
         {
             if (_planRestoring || IsDisposed) return;
+            QueuePlanProfile();
             _planHistoryTimer.Stop();
             _planHistoryTimer.Start();
         }
@@ -100,6 +102,7 @@ namespace MissionPlanner.GCSViews
             }
             SyncCheckHeader();
             writeKML();
+            QueuePlanProfile();
         }
 
         // Ctrl+Z is consumed by the inherited PLAN ProcessCmdKey before KeyDown can see it.
