@@ -57,10 +57,23 @@ namespace MissionPlanner.GCSViews
             return clone;
         }
 
-        static bool SamePlanRows(DataGridViewRow[] first, DataGridViewRow[] second) => first.Length == second.Length &&
-            first.Zip(second, (a, b) => a.Cells.Cast<DataGridViewCell>().Zip(b.Cells.Cast<DataGridViewCell>(),
-                (left, right) => Equals(left.Value, right.Value) && Equals(left.Tag, right.Tag)).All(equal => equal))
-            .All(equal => equal);
+        bool SamePlanRows(DataGridViewRow[] first, DataGridViewRow[] second)
+        {
+            if (first.Length != second.Length) return false;
+            for (int row = 0; row < first.Length; row++)
+            {
+                for (int col = 0; col < first[row].Cells.Count; col++)
+                {
+                    if (col == Grad.Index || col == Angle.Index || col == Dist.Index || col == AZ.Index)
+                        continue;
+                    var left = first[row].Cells[col];
+                    var right = second[row].Cells[col];
+                    if (!Equals(left.Value, right.Value) || !Equals(left.Tag, right.Tag))
+                        return false;
+                }
+            }
+            return true;
+        }
 
         void RecordPlanEdit()
         {
@@ -84,24 +97,29 @@ namespace MissionPlanner.GCSViews
             int row = Commands.CurrentCell?.RowIndex ?? -1;
             int column = Commands.CurrentCell?.ColumnIndex ?? -1;
             _planRestoring = quickadd = true;
-            Commands.SuspendLayout();
             try
             {
-                Commands.Rows.Clear();
-                foreach (var value in _planHistory[next])
-                    Commands.Rows.Add(ClonePlanRow(value));
-                _planHistoryPosition = next;
-                if (row >= 0 && column >= 0 && Commands.Columns[column].Visible && Commands.Rows.Count > 0)
-                    Commands.CurrentCell = Commands.Rows[Math.Min(row, Commands.Rows.Count - 1)].Cells[column];
+                Commands.SuspendLayout();
+                try
+                {
+                    Commands.Rows.Clear();
+                    foreach (var value in _planHistory[next])
+                        Commands.Rows.Add(ClonePlanRow(value));
+                    _planHistoryPosition = next;
+                    if (row >= 0 && column >= 0 && Commands.Columns[column].Visible && Commands.Rows.Count > 0)
+                        Commands.CurrentCell = Commands.Rows[Math.Min(row, Commands.Rows.Count - 1)].Cells[column];
+                }
+                finally
+                {
+                    quickadd = false;
+                    Commands.ResumeLayout();
+                }
+                SyncCheckHeader();
+                writeKML();
+                // writeKML also refreshes calculated cells, so keep the restored state canonical.
+                _planHistory[next] = CapturePlanRows();
             }
-            finally
-            {
-                quickadd = false;
-                Commands.ResumeLayout();
-                _planRestoring = false;
-            }
-            SyncCheckHeader();
-            writeKML();
+            finally { _planRestoring = false; }
             QueuePlanProfile();
         }
 
