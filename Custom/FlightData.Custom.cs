@@ -35,6 +35,7 @@ namespace MissionPlanner.GCSViews
                 panel1.Controls.Add(_customChecks);
 
                 InitAltProfile();
+                InitMapMenu();
             }
             catch (Exception ex)
             {
