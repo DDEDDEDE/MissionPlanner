@@ -17,6 +17,7 @@ namespace MissionPlanner.CustomGcs
         readonly Timer _timer = new Timer { Interval = 300 };
         readonly List<ToolStripButton> _buttons = new List<ToolStripButton>();
         readonly ToolStripButton _arm, _checks, _takeoff;
+        readonly Bitmap _takeoffIcon, _landIcon;
         bool _busy;
 
         internal static void Attach(MainV2 owner) => new QuickCommands(owner, owner.MainMenu,
@@ -34,6 +35,9 @@ namespace MissionPlanner.CustomGcs
             AddMode("FBWA", "FBWA", "✈");
             AddMode("CIRCLE", "CIRCLE", "○");
             _takeoff = Add("TAKEOFF", "↑", TakeoffOrLandAsync);
+            _takeoffIcon = (Bitmap)_takeoff.Image;
+            _landIcon = IconFor("↓", Brushes.Orange);
+            _takeoff.Disposed += (s, e) => _landIcon.Dispose();
             Add("REBOOT", "↻", RebootAsync);
             Add("PREFLT", "⚙", s => SendCommand(s, MAVLink.MAV_CMD.PREFLIGHT_CALIBRATION, p3: 1));
             _checks = Add("ARMCHK", "✓", ToggleChecksAsync);
@@ -67,11 +71,7 @@ namespace MissionPlanner.CustomGcs
 
         static ToolStripButton MakeButton(string text, string symbol)
         {
-            var bitmap = new Bitmap(23, 18);
-            using (var g = Graphics.FromImage(bitmap))
-            using (var font = new Font("Segoe UI Symbol", 12))
-            using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-                g.DrawString(symbol, font, Brushes.LightGreen, new RectangleF(0, 0, bitmap.Width, bitmap.Height), format);
+            var bitmap = IconFor(symbol, Brushes.LightGreen);
             var button = new ToolStripButton(text, bitmap)
             {
                 Alignment = ToolStripItemAlignment.Right, DisplayStyle = ToolStripItemDisplayStyle.ImageAndText,
@@ -81,6 +81,16 @@ namespace MissionPlanner.CustomGcs
             };
             button.Disposed += (s, e) => bitmap.Dispose();
             return button;
+        }
+
+        static Bitmap IconFor(string symbol, Brush brush)
+        {
+            var bitmap = new Bitmap(23, 18);
+            using (var g = Graphics.FromImage(bitmap))
+            using (var font = new Font("Segoe UI Symbol", 12))
+            using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                g.DrawString(symbol, font, brush, new RectangleF(0, 0, bitmap.Width, bitmap.Height), format);
+            return bitmap;
         }
 
         void Refresh()
@@ -102,6 +112,8 @@ namespace MissionPlanner.CustomGcs
             _checks.Text = hasChecks && target.Vehicle.param["ARMING_CHECK"].Value == 0 ? "ARMCHK OFF" : "ARMCHK";
             bool airborne = target?.Airborne == true;
             _takeoff.Text = airborne ? "LAND" : "TAKEOFF";
+            var icon = airborne ? _landIcon : _takeoffIcon;
+            if (!ReferenceEquals(_takeoff.Image, icon)) _takeoff.Image = icon;
             _takeoff.ForeColor = airborne ? Color.Orange : _menu.ForeColor;
             _takeoff.Enabled = connected && armed && (airborne ? target.Supports(target.LandMode) : target.CanTakeoff);
         }
@@ -207,6 +219,7 @@ namespace MissionPlanner.CustomGcs
         {
             internal readonly MAVLinkInterface Port;
             internal readonly MAVState Vehicle;
+            List<KeyValuePair<int, string>> _modes;
 
             Selection(MAVLinkInterface port)
             {
@@ -231,7 +244,7 @@ namespace MissionPlanner.CustomGcs
                     (ModeIs(this, "STABILIZE") || ModeIs(this, "GUIDED")));
             internal string LandMode => QuadPlane ? "QLAND" : "LAND";
 
-            internal bool Supports(string mode) => MissionPlanner.ArduPilot.Common.getModesList(Vehicle.cs.firmware)?
+            internal bool Supports(string mode) => (_modes ?? (_modes = MissionPlanner.ArduPilot.Common.getModesList(Vehicle.cs.firmware)))?
                 .Any(entry => string.Equals(entry.Value, mode, StringComparison.OrdinalIgnoreCase)) == true;
         }
     }
