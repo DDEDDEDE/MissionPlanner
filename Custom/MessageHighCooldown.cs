@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.CompilerServices;
 
 namespace MissionPlanner.CustomGcs
@@ -11,6 +12,11 @@ namespace MissionPlanner.CustomGcs
         static readonly ConditionalWeakTable<CurrentState, MessageHighCooldown> Vehicles =
             new ConditionalWeakTable<CurrentState, MessageHighCooldown>();
         static readonly long CooldownTicks = 30 * Stopwatch.Frequency;
+        static readonly string[] SafetyTerms =
+        {
+            "failsafe", "fail safe", "fail-safe", "battery", "batt ", "crash", "ekf", "terrain",
+            "fence", "gps", "Land Here", "Script 재시작", "배터리"
+        };
         readonly Func<long> _timestamp;
         readonly Queue<KeyValuePair<string, long>> _recent = new Queue<KeyValuePair<string, long>>();
         readonly HashSet<string> _seen = new HashSet<string>(StringComparer.Ordinal);
@@ -26,7 +32,8 @@ namespace MissionPlanner.CustomGcs
 
         public bool ShouldSuppress(string message)
         {
-            if (string.IsNullOrEmpty(message)) return false;
+            if (string.IsNullOrEmpty(message) ||
+                SafetyTerms.Any(term => message.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0)) return false;
             lock (_recent)
             {
                 long now = _timestamp();
