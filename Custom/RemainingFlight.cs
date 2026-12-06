@@ -1,12 +1,14 @@
 #if !LIB
 using System;
-using System.Drawing;
-using System.Windows.Forms;
 using MissionPlanner.CustomGcs.AltProfile;
 
 namespace MissionPlanner.CustomGcs
 {
-    internal sealed class RemainingFlight : Label
+    /// <summary>
+    /// E14: remaining range and time from the battery used since this vehicle was first seen.
+    /// No control of its own: the Compass window (E7) shows it under the home distance.
+    /// </summary>
+    internal sealed class RemainingFlight
     {
         readonly AltProfileData _data;
         MAVState _vehicle;
@@ -15,34 +17,15 @@ namespace MissionPlanner.CustomGcs
         double _timeAtConnect;
         double _previousDistance;
 
-        internal static void Attach(Control map, AltProfileData data)
-        {
-            var label = new RemainingFlight(data);
-            var host = map.Parent;
-            host.Controls.Add(label);
-            void Position()
-            {
-                label.Location = new Point(Math.Max(map.Left, map.Right - label.Width - 12), map.Top + 6);
-                label.BringToFront();
-            }
-            label.SizeChanged += (s, e) => Position();
-            map.SizeChanged += (s, e) => Position();
-            host.Resize += (s, e) => Position();
-            Position();
-        }
-
-        RemainingFlight(AltProfileData data)
+        internal RemainingFlight(AltProfileData data)
         {
             _data = data;
-            AutoSize = true;
-            Padding = new Padding(5, 3, 5, 3);
-            StyleLock.Lock(this, FloatingPanel.BodyBack, Color.White);
-            FlightPanelCommands.Tick(this, RefreshEstimate);
         }
 
-        void RefreshEstimate()
+        /// <summary>Call on every refresh, also while nothing shows it, so the baseline keeps up.
+        /// Returns remaining metres and minutes (null = not known yet).</summary>
+        internal (double? metres, double? minutes) Sample(MAVState vehicle)
         {
-            var vehicle = FlightPanelCommands.Connected?.MAV;
             var state = vehicle?.cs;
             double distance = _data.DistTraveledM;
             if (!ReferenceEquals(vehicle, _vehicle) || distance < _previousDistance ||
@@ -54,23 +37,19 @@ namespace MissionPlanner.CustomGcs
                 _timeAtConnect = state?.timeInAir ?? 0;
             }
             _previousDistance = distance;
-            if (state == null)
-            {
-                Visible = false;
-                return;
-            }
-            var used = state.battery_usedmah - _usedAtConnect;
-            var flightTime = state.timeInAir - _timeAtConnect;
+            if (state == null) return (null, null);
             var remaining = Estimate(BatteryPanel.Value(vehicle, "BATT_CAPACITY"), state.battery_usedmah,
-                state.battery_remaining, used, distance - _distanceAtConnect, flightTime);
-            var home = state.HomeLocation;
-            string homeDistance = home == null || (home.Lat == 0 && home.Lng == 0) ? "—" :
-                (state.DistToHome / CurrentState.multiplierdist / 1000).ToString("0.0");
-            Text = $"Left {Format(remaining.km)} km · {Format(remaining.minutes)} min   Home {homeDistance} km";
-            Visible = true;
+                state.battery_remaining, state.battery_usedmah - _usedAtConnect, distance - _distanceAtConnect,
+                state.timeInAir - _timeAtConnect);
+            return (remaining.km * 1000, remaining.minutes);
         }
 
-        static string Format(double? value) => value?.ToString("0.0") ?? "—";
+        /// <summary>"Left 12.3 km · 15.2 min" in the CONFIG &gt; Planner distance unit (km or mi).</summary>
+        internal static string Text((double? metres, double? minutes) remaining) =>
+            $"Left {Format(remaining.metres.HasValue ? DisplayUnits.LongDistanceFromMetres(remaining.metres.Value) : (double?)null)} " +
+            $"{DisplayUnits.LongDistanceUnit} · {Format(remaining.minutes)} min";
+
+        static string Format(double? value) => value?.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) ?? "—";
 
         internal static (double? km, double? minutes) Estimate(double capacity, double totalUsed, int percent,
             double sampledUsed, double metres, double seconds)

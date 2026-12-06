@@ -8,6 +8,7 @@ namespace MissionPlanner.GCSViews
     public partial class FlightData
     {
         const string BatteryTabName = "tabCustomBattery";
+        RemainingFlight _remainingFlight;
 
         void InitDataBundle2()
         {
@@ -16,7 +17,7 @@ namespace MissionPlanner.GCSViews
             var battery = AddBatteryTab(commands);
             ActionsPanel.Attach(this, map, _altProfile, commands);
             LimitsPanel.Attach(this, map, _altProfile, battery, commands);
-            RemainingFlight.Attach(map, _altProfile.Data);
+            _remainingFlight = new RemainingFlight(_altProfile.Data); // E14: shown in the Compass window
         }
 
         /// <summary>E13: "Battery" tab right after Messages in the lower-left tab control.</summary>
