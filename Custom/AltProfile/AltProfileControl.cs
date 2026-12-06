@@ -84,7 +84,7 @@ namespace MissionPlanner.CustomGcs.AltProfile
         double _panX0, _panX1;
         float _panY0, _panY1;
 
-        bool _scriptBlink;
+        readonly MissionPlanner.CustomGcs.CommandAckWatch _scriptAck = new MissionPlanner.CustomGcs.CommandAckWatch("Script 재시작"); // custom: E5 blink until COMMAND_ACK
         bool _blinkPhase;
         int _blinkTick;
 
@@ -191,7 +191,7 @@ namespace MissionPlanner.CustomGcs.AltProfile
                 }
                 else
                 {
-                    _scriptBlink = false;
+                    _scriptAck.Cancel();
                 }
 
                 UpdateButtons(cs);
@@ -213,7 +213,10 @@ namespace MissionPlanner.CustomGcs.AltProfile
 
             var scrEnabled = Connected && MainV2.comPort.MAV.param.ContainsKey("SCR_ENABLE") &&
                              MainV2.comPort.MAV.param["SCR_ENABLE"].Value >= 1;
-            if (_scriptBlink)
+            var scriptPhase = _scriptAck.Poll(Connected);
+            if (scriptPhase == MissionPlanner.CustomGcs.CommandAckWatch.Phase.Failed)
+                StyleLock.Set(_btnScript, Color.FromArgb(200, 30, 30));
+            else if (scriptPhase == MissionPlanner.CustomGcs.CommandAckWatch.Phase.Waiting)
             {
                 // 400 ms period at 200 ms tick
                 if (_blinkTick % 2 == 0) _blinkPhase = !_blinkPhase;
@@ -302,12 +305,13 @@ namespace MissionPlanner.CustomGcs.AltProfile
             }
             try
             {
+                _scriptAck.Start(MainV2.comPort, (byte)MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, MAVLink.MAV_CMD.SCRIPTING);
                 MainV2.comPort.doCommand((byte)MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent,
                     MAVLink.MAV_CMD.SCRIPTING, (float)MAVLink.SCRIPTING_CMD.STOP_AND_RESTART, 0, 0, 0, 0, 0, 0, false);
-                _scriptBlink = true;
             }
             catch (Exception ex)
             {
+                _scriptAck.Cancel();
                 CustomMessageBox.Show("스크립트 재시작 명령 실패: " + ex.Message, Strings.ERROR);
             }
         }
