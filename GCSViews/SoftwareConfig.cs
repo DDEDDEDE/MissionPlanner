@@ -261,6 +261,7 @@ namespace MissionPlanner.GCSViews
                 // Add custrom pages set up by plugins
 #if !LIB
                 if (isConnected && gotAllParams) AddBackstageViewPage(typeof(ConfigFFT), "FFT Setup"); // custom: Harmonic Notch
+                AddBackstageViewPage(typeof(MissionPlanner.CustomGcs.PidGuidePage), "PID 튜닝 매뉴얼"); // custom: PID guide
 #endif
                 foreach (var item in pluginViewPages)
                 {
