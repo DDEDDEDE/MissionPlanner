@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
+using MissionPlanner.CustomGcs;
 
 namespace MissionPlanner.GCSViews
 {
@@ -33,6 +34,7 @@ namespace MissionPlanner.GCSViews
                 _planHistoryTimer.Dispose();
             };
             InitPlanProfile();
+            _ = new Map3DHost(panelMap, MainMap, () => pointlist); // custom: PLAN 2D/3D map toggle
         }
 
         void QueuePlanEdit()

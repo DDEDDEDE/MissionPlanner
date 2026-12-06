@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using GMap.NET;
 using GMap.NET.WindowsForms;
@@ -52,6 +53,8 @@ namespace MissionPlanner.CustomGcs
 
         /// <summary>Drawn width: <see cref="BoxWidth"/> or the longest line, whichever is wider.</summary>
         public int DrawWidth => Math.Max(_boxWidth, _textWidth);
+
+        internal IReadOnlyList<string> Lines => _lines;
 
         int BoxHeight => Pad * 2 + LineH * Math.Max(1, _lines.Length);
 
