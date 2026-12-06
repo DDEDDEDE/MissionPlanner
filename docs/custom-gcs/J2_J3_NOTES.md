@@ -8,7 +8,7 @@
 
 ## J3 VTOL 캘리브레이션
 
-매뉴얼 V1.6.3 20장(46쪽)은 **SETUP → Mandatory Hardware → ESC Calibration → VTOL Calibrate ESCs**라는 위치와 버튼을 명시한다. CHANGELOG와 SPEC에서는 버튼이 어떤 파라미터를 어떤 값으로 쓰는지, 교정 종료 시 어떻게 복구하는지 확인할 수 없었다.
+매뉴얼 V1.6.3 20장(48쪽)은 **SETUP → Mandatory Hardware → ESC Calibration → VTOL Calibrate ESCs**라는 위치와 버튼을 명시한다. CHANGELOG와 SPEC에서는 버튼이 어떤 파라미터를 어떤 값으로 쓰는지, 교정 종료 시 어떻게 복구하는지 확인할 수 없었다.
 
 기존 `ConfigESCCalibration`은 Copter용 `ESC_CALIBRATION`을 사용한다. QuadPlane 공식 절차는 PWM ESC에서 `Q_ESC_CAL`의 스로틀 직접 제어와 전출력 모드를 구분한다. 버튼 문구로 두 동작 중 어느 것이 의도인지 결정할 수 없으므로 J3 쓰기 훅은 추가하지 않았다.
 
