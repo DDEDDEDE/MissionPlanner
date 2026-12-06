@@ -22,29 +22,7 @@ namespace MissionPlanner.CustomGcs
         static void EnableAltitudeDrag(string title, string prompt, TextBox input)
         {
             if (title != "Enter Alt" || prompt != "Enter Guided Mode Alt") return;
-            Point start = Point.Empty;
-            int initial = 0;
-            bool dragging = false;
-            input.MouseDown += (s, e) =>
-            {
-                if (e.Button != MouseButtons.Left || !int.TryParse(input.Text, out initial)) return;
-                start = e.Location;
-                dragging = true;
-            };
-            input.MouseMove += (s, e) =>
-            {
-                if (!dragging || e.Button != MouseButtons.Left) return;
-                var pixels = start.Y - e.Y;
-                if (Math.Abs(pixels) < 4 && !input.Capture) return;
-                if (Math.Abs(pixels) >= 4)
-                {
-                    var next = Math.Max(int.MinValue, Math.Min(int.MaxValue, (long)initial + pixels / 4));
-                    input.Text = next.ToString(CultureInfo.CurrentCulture);
-                    input.Select(input.TextLength, 0);
-                }
-            };
-            input.MouseUp += (s, e) => dragging = false;
-            input.MouseCaptureChanged += (s, e) => { if (!input.Capture) dragging = false; };
+            DragNumber.EnableInteger(input);
         }
 
         static DialogResult? ShowCoordinates(string title, string prompt, ref string value, bool password, bool multiline)
