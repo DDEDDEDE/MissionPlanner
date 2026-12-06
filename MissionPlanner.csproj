@@ -1192,4 +1192,38 @@
     <EmbeddedResource Include="Custom\Tuning\pid_table.json" LogicalName="MissionPlanner.CustomGcs.pid_table.json" />
     <EmbeddedResource Include="Custom\Params\param_desc_ko.json" LogicalName="MissionPlanner.CustomGcs.param_desc_ko.json" />
   </ItemGroup>
+  <Target Name="GenerateCustomBuildInfo" BeforeTargets="AssignTargetPaths">
+    <PropertyGroup>
+      <CustomBuildBranch>unknown</CustomBuildBranch>
+      <CustomBuildCommit>unknown</CustomBuildCommit>
+      <CustomBuildTag>-</CustomBuildTag>
+      <CustomBuildUtc>$([System.DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm:ss')) UTC</CustomBuildUtc>
+    </PropertyGroup>
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Command="git rev-parse --abbrev-ref HEAD"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" StandardErrorImportance="low" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="CustomGitBranchOutput" />
+      <Output TaskParameter="ExitCode" PropertyName="CustomGitBranchExit" />
+    </Exec>
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Command="git rev-parse HEAD"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" StandardErrorImportance="low" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="CustomGitCommitOutput" />
+      <Output TaskParameter="ExitCode" PropertyName="CustomGitCommitExit" />
+    </Exec>
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Command="git describe --tags --exact-match HEAD"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" StandardErrorImportance="low" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="CustomGitTagOutput" />
+      <Output TaskParameter="ExitCode" PropertyName="CustomGitTagExit" />
+    </Exec>
+    <PropertyGroup>
+      <CustomBuildBranch Condition="'$(CustomGitBranchExit)' == '0'">$(CustomGitBranchOutput)</CustomBuildBranch>
+      <CustomBuildCommit Condition="'$(CustomGitCommitExit)' == '0'">$(CustomGitCommitOutput)</CustomBuildCommit>
+      <CustomBuildTag Condition="'$(CustomGitTagExit)' == '0'">$(CustomGitTagOutput)</CustomBuildTag>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)custom-build-info.txt" Overwrite="true" Encoding="UTF-8"
+                      Lines="$(CustomBuildBranch);$(CustomBuildCommit);$(CustomBuildUtc);$(CustomBuildTag)" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(IntermediateOutputPath)custom-build-info.txt" LogicalName="MissionPlanner.CustomGcs.build_info.txt" />
+    </ItemGroup>
+  </Target>
 </Project>
