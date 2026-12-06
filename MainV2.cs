@@ -1107,6 +1107,7 @@ namespace MissionPlanner
             SaveConfig();
 #if !LIB
             MissionPlanner.CustomGcs.QuickCommands.Attach(this); // custom: quick flight commands
+            MissionPlanner.CustomGcs.MainMenuTheme.Attach(this); // custom: dark menu bar (CustomGCS theme)
 #endif
         }
 

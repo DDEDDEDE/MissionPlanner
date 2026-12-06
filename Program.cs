@@ -317,7 +317,11 @@ namespace MissionPlanner
 
             // setup theme provider
             MsgBox.CustomMessageBox.ApplyTheme += MissionPlanner.Utilities.ThemeManager.ApplyThemeTo;
+#if !LIB
+            Controls.MainSwitcher.ApplyTheme += MissionPlanner.CustomGcs.ScreenTheme.Apply; // custom: CustomGCS theme on DATA/PLAN only
+#else
             Controls.MainSwitcher.ApplyTheme += MissionPlanner.Utilities.ThemeManager.ApplyThemeTo;
+#endif
             MissionPlanner.Controls.InputBox.ApplyTheme += MissionPlanner.Utilities.ThemeManager.ApplyThemeTo;
             Controls.BackstageView.BackstageViewPage.ApplyTheme += MissionPlanner.Utilities.ThemeManager.ApplyThemeTo;
 

@@ -42,6 +42,7 @@ namespace MissionPlanner.GCSViews
                 InitInfoBox();
                 InitHud();
                 InitMap3D(); // custom: DATA 2D/3D map toggle
+                InitGcsTheme(); // custom: design-system theme extras (CustomGCS.mpsystheme only)
                 InitTlogExport();
                 Disposed += (s, e) => DisposeCustom();
             }
