@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 using log4net;
@@ -19,8 +20,8 @@ namespace MissionPlanner.CustomGcs.AltProfile
         static readonly ILog log = LogManager.GetLogger(typeof(AltProfileControl));
 
         // shared min/max limits (E9 Warnings & Limits binds to these)
-        static float _minAlt = (float)Settings.Instance.GetDouble("Custom_AltProfile_Min", 20);
-        static float _maxAlt = (float)Settings.Instance.GetDouble("Custom_AltProfile_Max", 120);
+        static float _minAlt = ReadLimit("Custom_AltProfile_Min", 20);
+        static float _maxAlt = ReadLimit("Custom_AltProfile_Max", 120);
         public static event Action LimitsChanged;
 
         public static float MinAlt
@@ -42,9 +43,21 @@ namespace MissionPlanner.CustomGcs.AltProfile
             if (Math.Abs(min - _minAlt) < 0.01 && Math.Abs(max - _maxAlt) < 0.01) return;
             _minAlt = min;
             _maxAlt = max;
-            Settings.Instance["Custom_AltProfile_Min"] = min.ToString("0.#");
-            Settings.Instance["Custom_AltProfile_Max"] = max.ToString("0.#");
+            Settings.Instance["Custom_AltProfile_Min"] = min.ToString("0.#", CultureInfo.InvariantCulture);
+            Settings.Instance["Custom_AltProfile_Max"] = max.ToString("0.#", CultureInfo.InvariantCulture);
             LimitsChanged?.Invoke();
+        }
+
+        static float ReadLimit(string key, float fallback)
+        {
+            var text = Settings.Instance[key];
+            if (float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var limit) &&
+                !float.IsNaN(limit) && !float.IsInfinity(limit)) return limit;
+            if ((!float.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out limit) &&
+                 !float.TryParse(text?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out limit)) ||
+                float.IsNaN(limit) || float.IsInfinity(limit)) return fallback;
+            Settings.Instance[key] = limit.ToString("0.#", CultureInfo.InvariantCulture);
+            return limit;
         }
 
         public AltProfileData Data { get; } = new AltProfileData();

@@ -176,8 +176,18 @@ namespace MissionPlanner.CustomGcs
             var navigation = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
             _back = new Button { Text = "이전", AutoSize = true };
             _next = new Button { Text = _step == 3 ? "처음으로" : "다음", AutoSize = true };
-            _back.Click += (s, e) => { _step--; Render(); };
-            _next.Click += (s, e) => { _step = (_step + 1) % 4; Render(); };
+            void QueueStep(int step)
+            {
+                _back.Enabled = _next.Enabled = false;
+                BeginInvoke((Action)(() =>
+                {
+                    if (IsDisposed) return;
+                    _step = step;
+                    Render();
+                }));
+            }
+            _back.Click += (s, e) => QueueStep(_step - 1);
+            _next.Click += (s, e) => QueueStep((_step + 1) % 4);
             navigation.Controls.Add(_back);
             navigation.Controls.Add(_next);
             _content.Controls.Add(navigation);

@@ -30,7 +30,7 @@ namespace MissionPlanner.CustomGcs
         readonly Button _write = ButtonFor("Write Params");
         readonly Button _undo = ButtonFor("이전 단계");
         readonly Button _redo = ButtonFor("이후 단계");
-        readonly Button _revert = ButtonFor("Revert");
+        readonly Button _revert = ButtonFor("Stage Revert");
         readonly Button _save = ButtonFor("Save .param");
         readonly Button _load = ButtonFor("Load .param");
         readonly Button _apply = ButtonFor("Apply");

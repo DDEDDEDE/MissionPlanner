@@ -907,6 +907,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     }
                     foreach (DataGridViewCell cell in row.Cells)
                     {
+#if !LIB
+                        if (cell.OwningColumn == Desc && filter.IsMatch(cell.ToolTipText ?? "")) { row.Visible = true; break; } // custom: search bilingual description
+#endif
                         if (cell.Value != null && filter.IsMatch(cell.Value.ToString()))
                         {
                             row.Visible = true;
