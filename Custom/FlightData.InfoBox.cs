@@ -68,9 +68,11 @@ namespace MissionPlanner.GCSViews
                     force = true;
                 }
 
+                // colours are decided in SI (m, m/s); only the text follows the CONFIG > Planner units
                 var altM = cs.alt / CurrentState.multiplieralt;
-                var changed = _infoBox.Update(new PointLatLng(cs.lat, cs.lng), InfoLines(cs, altM),
-                    cs.climbrate / CurrentState.multiplierspeed, InfoWarn(cs, altM));
+                var changed = _infoBox.Update(new PointLatLng(cs.lat, cs.lng), InfoLines(cs),
+                    cs.climbrate / CurrentState.multiplierspeed, cs.climbrate, DisplayUnits.Speed,
+                    InfoWarn(cs, altM));
                 if ((changed || force) && Visible)
                     gMapControl1.Invalidate();
             }
@@ -80,31 +82,33 @@ namespace MissionPlanner.GCSViews
             }
         }
 
-        static string[] InfoLines(CurrentState cs, double altM)
+        /// <summary>cs.wp_dist, cs.groundspeed and cs.alt are already in the display units.</summary>
+        static string[] InfoLines(CurrentState cs)
         {
             var ci = CultureInfo.InvariantCulture;
-            var gs = (cs.groundspeed / CurrentState.multiplierspeed).ToString("0.0", ci);
+            var dist = DisplayUnits.Distance;
+            var gs = cs.groundspeed.ToString("0.0", ci) + DisplayUnits.Speed;
             var mode = ModeText.For(cs.mode) ?? "";
             string nav;
             if (string.Equals(cs.mode, "Guided", StringComparison.OrdinalIgnoreCase))
             {
                 // distance to the guided target (manual p.42)
-                nav = mode + "(" + GuidedTargetDistance(cs).ToString("0", ci) + "m)";
+                nav = mode + "(" + DisplayUnits.DistanceFromMetres(GuidedTargetDistance(cs)).ToString("0", ci) + dist + ")";
             }
             else
             {
-                var wpDist = cs.wp_dist / CurrentState.multiplierdist;
-                nav = mode + "/Wp" + (int)cs.wpno + "(" + wpDist.ToString("0", ci) + "m)";
+                nav = mode + "/Wp" + (int)cs.wpno + "(" + cs.wp_dist.ToString("0", ci) + dist + ")";
             }
             return new[]
             {
                 "#" + MainV2.comPort.MAV.sysid.ToString("000", ci),
                 "GCS" + MAVLinkInterface.gcssysid.ToString(ci), // real GCS sysid (CHANGELOG: GCS255 / GCS254)
-                nav + " & " + gs + "m/s",
-                altM.ToString("0.0", ci) + "m"
+                nav + " & " + gs,
+                cs.alt.ToString("0.0", ci) + DisplayUnits.Altitude
             };
         }
 
+        /// <summary>Metres to the current GUIDED target.</summary>
         static double GuidedTargetDistance(CurrentState cs)
         {
             var g = MainV2.comPort.MAV.GuidedMode;
