@@ -653,11 +653,27 @@ namespace MissionPlanner.CustomGcs.AltProfile
                 Parent.Resize += (s, a) => KeepInsideParent();
         }
 
+        int _bottomReserve;
+
+        /// <summary>Pixels kept free at the bottom of the parent (the DATA battery bar sits there).</summary>
+        public int BottomReserve
+        {
+            get => _bottomReserve;
+            set
+            {
+                value = Math.Max(0, value);
+                if (_bottomReserve == value) return;
+                _bottomReserve = value;
+                KeepInsideParent();
+            }
+        }
+
         void KeepInsideParent()
         {
             if (Parent == null || !Visible) return;
             if (!_userPlaced) { ResetBounds(false); return; }
             var pr = Parent.ClientRectangle;
+            pr.Height = Math.Max(HeaderH, pr.Height - _bottomReserve);
             var b = Bounds;
             b.Width = Math.Min(b.Width, pr.Width);
             b.Height = Math.Min(b.Height, pr.Height);
@@ -671,9 +687,10 @@ namespace MissionPlanner.CustomGcs.AltProfile
         void ResetBounds(bool save)
         {
             if (Parent == null) return;
-            var h = Math.Max(MinimumSize.Height, Parent.ClientSize.Height / 3);
+            var avail = Parent.ClientSize.Height - _bottomReserve;
+            var h = Math.Max(MinimumSize.Height, avail / 3);
             // leave room for the zoom slider on the right of the map
-            Bounds = new Rectangle(4, Parent.ClientSize.Height - h - 4, Math.Max(MinimumSize.Width, Parent.ClientSize.Width - 60), h);
+            Bounds = new Rectangle(4, avail - h - 4, Math.Max(MinimumSize.Width, Parent.ClientSize.Width - 60), h);
             if (save)
             {
                 _userPlaced = false;

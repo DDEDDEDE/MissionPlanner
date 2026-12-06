@@ -1199,7 +1199,7 @@
       <CustomBuildTag>-</CustomBuildTag>
       <CustomBuildUtc>unknown</CustomBuildUtc>
     </PropertyGroup>
-    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Command="git rev-parse --abbrev-ref HEAD"
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Command="git rev-parse --abbrev-ref HEAD" StdOutEncoding="UTF-8"
           ConsoleToMSBuild="true" IgnoreExitCode="true" StandardErrorImportance="low" IgnoreStandardErrorWarningFormat="true">
       <Output TaskParameter="ConsoleOutput" PropertyName="CustomGitBranchOutput" />
       <Output TaskParameter="ExitCode" PropertyName="CustomGitBranchExit" />
@@ -1214,7 +1214,7 @@
       <Output TaskParameter="ConsoleOutput" PropertyName="CustomGitTagOutput" />
       <Output TaskParameter="ExitCode" PropertyName="CustomGitTagExit" />
     </Exec>
-    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Command="git log -1 --format=%cI"
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Command="git log -1 --format=%25%25cI"
           ConsoleToMSBuild="true" IgnoreExitCode="true" StandardErrorImportance="low" IgnoreStandardErrorWarningFormat="true">
       <Output TaskParameter="ConsoleOutput" PropertyName="CustomGitTimeOutput" />
       <Output TaskParameter="ExitCode" PropertyName="CustomGitTimeExit" />

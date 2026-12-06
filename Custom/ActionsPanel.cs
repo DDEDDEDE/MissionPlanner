@@ -132,11 +132,14 @@ namespace MissionPlanner.CustomGcs
 
         internal static void Attach(FlightData screen, Control map, Control profile, FlightPanelCommands commands)
         {
-            var panel = new ActionsPanel(commands)
+            ActionsPanel panel = null;
+            panel = new ActionsPanel(commands)
             {
                 DefaultOpacity = 1,
+                // sit just above the Alt Profile header (or the map bottom) without covering it
                 DefaultLocation = () => map.PointToScreen(new Point(8,
-                    Math.Max(0, (profile.Visible ? profile.Top : map.Height) - 138)))
+                    Math.Max(0, (profile.Visible ? profile.Top :
+                        map.Height - ((profile as AltProfile.AltProfileControl)?.BottomReserve ?? 0)) - panel.Height - 4)))
             };
             FlightPanelCommands.AttachPanel(screen, panel, "Actions", "Custom_Actions_Show");
         }
