@@ -26,7 +26,7 @@ namespace MissionPlanner.CustomGcs
             };
             KeyDown += (s, e) =>
             {
-                if (e.KeyCode != Keys.Enter || Committed == null) return;
+                if (e.KeyCode != Keys.Enter || Committed == null || ReadOnly) return;
                 _edited = true;
                 Commit();
                 e.SuppressKeyPress = true;
@@ -47,7 +47,7 @@ namespace MissionPlanner.CustomGcs
         }
 
         internal void EnableDragFrom(Control control) =>
-            Wire(control, () => Enabled && TryRead(out var number) ? (double?)number : null, SetEdited, Commit, _step);
+            Wire(control, () => Enabled && !ReadOnly && TryRead(out var number) ? (double?)number : null, SetEdited, Commit, _step);
 
         void SetEdited(double value)
         {

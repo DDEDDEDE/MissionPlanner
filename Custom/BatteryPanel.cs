@@ -20,14 +20,19 @@ namespace MissionPlanner.CustomGcs
     {
         internal const string LowCapacity = "BATT_LOW_MAH", CriticalCapacity = "BATT_CRT_MAH";
         const string LowVoltage = "BATT_LOW_VOLT", CriticalVoltage = "BATT_CRT_VOLT";
-        static readonly Font HeaderFont = new Font("Segoe UI", 9f, FontStyle.Bold);
+        static readonly Font BodyFont = new Font("Segoe UI", 10.5f);
+        static readonly Font HeaderFont = new Font("Segoe UI", 11.5f, FontStyle.Bold);
+        static readonly Font InputFont = new Font("Segoe UI", 11f, FontStyle.Bold);
+        static readonly Color WarnColor = Color.FromArgb(255, 165, 0), CritColor = Color.FromArgb(255, 82, 82);
+        static readonly Color InputBack = Color.FromArgb(52, 58, 64), InputLocked = Color.FromArgb(40, 44, 49);
+        static readonly Color Dim = Color.FromArgb(170, 178, 186);
         readonly FlightPanelCommands _commands;
         readonly Dictionary<string, Threshold> _thresholds = new Dictionary<string, Threshold>();
         readonly Dictionary<string, ComboBox> _actions = new Dictionary<string, ComboBox>();
         readonly FlowLayoutPanel _stack;
         FlowLayoutPanel _row;
-        readonly Label _used = MakeLabel("");
-        readonly Label _warningLabel = MakeHeader("BATT WARN"), _criticalLabel = MakeHeader("BATT CRIT");
+        readonly BatteryStatus _status = new BatteryStatus();
+        readonly Label _warningLabel = MakeHeader("BATT WARN", WarnColor), _criticalLabel = MakeHeader("BATT CRIT", CritColor);
         readonly CheckBox _volts, _capacity;
         MAVState _vehicle;
         object _stream;
@@ -42,6 +47,7 @@ namespace MissionPlanner.CustomGcs
             AutoScroll = true;
             BackColor = FloatingPanel.BodyBack;
             ForeColor = Color.White;
+            Font = BodyFont;
             _stack = Lock(new FlowLayoutPanel
             {
                 FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true,
@@ -49,6 +55,7 @@ namespace MissionPlanner.CustomGcs
             });
             Controls.Add(_stack);
 
+            NewRow().Controls.Add(_status);
             NewRow();
             _volts = AddCondition("Volt Cond", LowVoltage, CriticalVoltage);
             _capacity = AddCondition("Cap Cond", LowCapacity, CriticalCapacity);
@@ -64,7 +71,6 @@ namespace MissionPlanner.CustomGcs
             AddThreshold(CriticalCapacity, "mAh", 10);
             NewRow().Controls.Add(MakeLabel("Action"));
             AddAction("BATT_FS_CRT_ACT");
-            NewRow().Controls.Add(_used);
 
             StyleLock.Lock(this, BackColor, ForeColor);
             Resize += (s, e) => FitRows();
@@ -77,8 +83,12 @@ namespace MissionPlanner.CustomGcs
         static Label MakeLabel(string text) =>
             Lock(new Label { Text = text, AutoSize = true, Margin = new Padding(3, 6, 3, 0) });
 
-        static Label MakeHeader(string text) =>
-            Lock(new Label { Text = text, AutoSize = true, Font = HeaderFont, Margin = new Padding(3, 8, 3, 0) });
+        static Label MakeHeader(string text, Color color) =>
+            StyleLock.Lock(new Label
+            {
+                Text = text, AutoSize = true, Font = HeaderFont, Margin = new Padding(3, 12, 3, 2),
+                Padding = new Padding(4, 1, 4, 1), Tag = color
+            }, FloatingPanel.BodyBack, color);
 
         /// <summary>Starts a new line; its items wrap when the tab is narrower than the line.</summary>
         FlowLayoutPanel NewRow()
@@ -99,6 +109,7 @@ namespace MissionPlanner.CustomGcs
             foreach (Control row in _stack.Controls)
             {
                 row.MaximumSize = new Size(width, 0);
+                if (row.Controls.Contains(_status)) _status.Width = width - 8;
                 foreach (Control item in row.Controls)
                     if (item is ComboBox list && list.Tag is int wanted)
                         list.Width = Math.Max(60, Math.Min(wanted, width - 8));
@@ -115,8 +126,12 @@ namespace MissionPlanner.CustomGcs
 
         void AddThreshold(string key, string unit, double step)
         {
-            var input = new DragNumber(step) { Width = 60, AccessibleName = key };
-            var percent = MakeLabel("");
+            var input = StyleLock.Lock(new DragNumber(step)
+            {
+                Width = 76, Font = InputFont, BorderStyle = BorderStyle.FixedSingle,
+                TextAlign = HorizontalAlignment.Right, AccessibleName = key
+            }, InputBack, Color.White);
+            var percent = StyleLock.Lock(MakeLabel(""), FloatingPanel.BodyBack, Dim);
             // unit, value and percent stay together when the line wraps
             var group = Lock(new FlowLayoutPanel
             {
@@ -127,7 +142,7 @@ namespace MissionPlanner.CustomGcs
             unitLabel.MinimumSize = new Size(30, 0);
             group.Controls.Add(unitLabel);
             group.Controls.Add(input);
-            percent.MinimumSize = new Size(36, 0);
+            percent.MinimumSize = new Size(44, 0);
             group.Controls.Add(percent);
             _row.Controls.Add(group);
             _thresholds.Add(key, new Threshold(input, percent));
@@ -141,7 +156,13 @@ namespace MissionPlanner.CustomGcs
 
         void AddAction(string key)
         {
-            var list = new ComboBox { Width = 120, Tag = 120, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = key };
+            var list = new ComboBox
+            {
+                Width = 120, Tag = 120, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = key,
+                DrawMode = DrawMode.OwnerDrawFixed, FlatStyle = FlatStyle.Flat, Font = BodyFont,
+                ItemHeight = BodyFont.Height + 4
+            };
+            list.DrawItem += DrawAction;
             _actions.Add(key, list);
             _row.Controls.Add(list);
             list.SelectionChangeCommitted += async (s, e) =>
@@ -160,13 +181,27 @@ namespace MissionPlanner.CustomGcs
             };
         }
 
+        /// <summary>Draws the action names light on dark, also while the list is locked, so the
+        /// current failsafe action stays readable (the system grey-out is unreadable on this theme).</summary>
+        static void DrawAction(object sender, DrawItemEventArgs e)
+        {
+            var list = (ComboBox)sender;
+            bool selected = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
+            using (var back = new SolidBrush(selected ? Color.FromArgb(0, 120, 215) : list.Enabled ? InputBack : InputLocked))
+                e.Graphics.FillRectangle(back, e.Bounds);
+            if (e.Index < 0 || e.Index >= list.Items.Count) return;
+            var text = list.Items[e.Index] is KeyValuePair<int, string> option ? option.Value : list.Items[e.Index]?.ToString();
+            TextRenderer.DrawText(e.Graphics, text, list.Font, e.Bounds, list.Enabled || selected ? Color.White : Color.Gainsboro,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPrefix);
+        }
+
         /// <summary>Sizes an action list to its longest option so names such as "Loiter to QLand" are not cut.</summary>
         void FitActionList(ComboBox list)
         {
             int widest = 0;
             foreach (KeyValuePair<int, string> option in list.Items)
                 widest = Math.Max(widest, TextRenderer.MeasureText(option.Value ?? "", list.Font).Width);
-            int wanted = Math.Max(90, widest + SystemInformation.VerticalScrollBarWidth + 12);
+            int wanted = Math.Max(110, widest + SystemInformation.VerticalScrollBarWidth + 16);
             list.Tag = wanted;
             list.DropDownWidth = wanted;
             FitRows();
@@ -207,7 +242,13 @@ namespace MissionPlanner.CustomGcs
             foreach (var pair in _thresholds)
             {
                 var row = pair.Value;
-                row.Input.Enabled = !_commands.Busy && Has(v, pair.Key);
+                bool editable = !_commands.Busy && Has(v, pair.Key);
+                if (row.Input.ReadOnly == editable)
+                {
+                    // locked rather than disabled: a disabled text box greys its value out
+                    row.Input.ReadOnly = !editable;
+                    StyleLock.Set(row.Input, editable ? InputBack : InputLocked, editable ? Color.White : Color.Gainsboro);
+                }
                 float actual = Value(v, pair.Key);
                 if (!row.Last.Equals(actual) && !row.Input.Capture)
                 {
@@ -240,7 +281,6 @@ namespace MissionPlanner.CustomGcs
                 if (!list.DroppedDown) list.SelectedIndex = index;
                 list.Enabled &= list.Items.Count > 1;
             }
-            _used.Text = v == null ? "" : $"Used {v.cs.battery_usedmah:0} mAh";
             RefreshAlerts(v);
             _refreshing = false;
         }
@@ -261,9 +301,20 @@ namespace MissionPlanner.CustomGcs
             }
             bool flash = DateTime.UtcNow.Millisecond < 500;
             bool critical = AtOrBelow(CriticalVoltage, CriticalCapacity);
-            FlightPanelCommands.Paint(_criticalLabel, flash && critical ? Color.Red : Color.White);
-            FlightPanelCommands.Paint(_warningLabel, flash && !critical && AtOrBelow(LowVoltage, LowCapacity)
-                ? Color.OrangeRed : Color.White);
+            bool warning = !critical && AtOrBelow(LowVoltage, LowCapacity);
+            Highlight(_criticalLabel, flash && critical);
+            Highlight(_warningLabel, flash && warning);
+            _status.Show(vehicle == null ? BatteryStatus.Level.Offline :
+                    measuredVoltage <= 0 ? BatteryStatus.Level.NoSensor : critical ? BatteryStatus.Level.Critical :
+                    warning ? BatteryStatus.Level.Warning : BatteryStatus.Level.Normal, flash,
+                measuredVoltage, state?.battery_remaining ?? -1, state?.battery_usedmah ?? 0, capacity);
+        }
+
+        /// <summary>An active header turns into a solid colour bar; otherwise it keeps its colour as text.</summary>
+        static void Highlight(Label header, bool on)
+        {
+            var color = (Color)header.Tag;
+            StyleLock.Set(header, on ? color : FloatingPanel.BodyBack, on ? Color.Black : color);
         }
 
         void RefreshCondition(CheckBox box, string low, string critical)
@@ -382,6 +433,79 @@ namespace MissionPlanner.CustomGcs
             }
             RefreshValues();
             if (!ok && report) CustomMessageBox.Show("FC 파라미터 쓰기를 확인하지 못했습니다. 현재 값을 확인하세요.", "Battery");
+        }
+
+        /// <summary>Big live readout at the top of the tab: voltage, remaining %, used/capacity, state.</summary>
+        sealed class BatteryStatus : Control
+        {
+            internal enum Level { Offline, NoSensor, Normal, Warning, Critical }
+            static readonly Font Big = new Font("Segoe UI", 20f, FontStyle.Bold);
+            static readonly Font Small = new Font("Segoe UI", 10f);
+            static readonly Font Badge = new Font("Segoe UI", 10f, FontStyle.Bold);
+            Level _level = Level.Offline;
+            bool _flash;
+            double _volts, _used, _capacity;
+            int _remaining = -1;
+
+            internal BatteryStatus()
+            {
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                    ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+                Height = 70;
+                Width = 300;
+                Margin = new Padding(3, 3, 3, 6);
+            }
+
+            internal void Show(Level level, bool flash, double volts, int remaining, double used, double capacity)
+            {
+                flash &= level == Level.Critical;
+                if (level == _level && flash == _flash && volts.Equals(_volts) && remaining == _remaining &&
+                    used.Equals(_used) && capacity.Equals(_capacity)) return;
+                _level = level; _flash = flash; _volts = volts; _remaining = remaining; _used = used; _capacity = capacity;
+                Invalidate();
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                Color accent, back;
+                string state;
+                switch (_level)
+                {
+                    case Level.Critical: accent = CritColor; back = _flash ? Color.FromArgb(150, 20, 20) : Color.FromArgb(80, 24, 24); state = "CRIT"; break;
+                    case Level.Warning: accent = WarnColor; back = Color.FromArgb(85, 55, 10); state = "WARN"; break;
+                    case Level.Normal: accent = Color.FromArgb(80, 210, 120); back = Color.FromArgb(24, 58, 38); state = "정상"; break;
+                    case Level.NoSensor: accent = Dim; back = Color.FromArgb(44, 48, 53); state = "센서 없음"; break;
+                    default: accent = Dim; back = Color.FromArgb(44, 48, 53); state = "연결 안 됨"; break;
+                }
+                using (var fill = new SolidBrush(back)) g.FillRectangle(fill, ClientRectangle);
+                using (var bar = new SolidBrush(accent)) g.FillRectangle(bar, 0, 0, 6, Height);
+
+                bool online = _level != Level.Offline && _level != Level.NoSensor;
+                var volts = online && _volts > 0 ? _volts.ToString("0.00", CultureInfo.CurrentCulture) + " V" : "— V";
+                var percent = online && _remaining >= 0 ? _remaining + " %" : "— %";
+                var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+                TextRenderer.DrawText(g, volts, Big, new Point(14, 4), Color.White, flags);
+                var voltsWidth = TextRenderer.MeasureText(g, volts, Big, Size.Empty, flags).Width;
+                TextRenderer.DrawText(g, percent, Big, new Point(14 + voltsWidth + 12, 4),
+                    _level == Level.Critical ? Color.White : accent, flags);
+
+                var used = _level == Level.Offline ? "FC 연결 후 표시" :
+                    _level == Level.NoSensor ? "배터리 전압 수신 없음 (BATT_MONITOR 확인)" : _capacity > 0
+                    ? $"사용 {_used:0} / {_capacity:0} mAh · 남음 {Math.Max(0, _capacity - _used):0} mAh"
+                    : $"사용 {_used:0} mAh";
+                TextRenderer.DrawText(g, used, Small, new Rectangle(14, Height - 24, Width - 20, 20),
+                    Color.Gainsboro, flags | TextFormatFlags.EndEllipsis);
+
+                var badgeSize = TextRenderer.MeasureText(g, state, Badge, Size.Empty, flags);
+                var badge = new Rectangle(Width - badgeSize.Width - 18, 8, badgeSize.Width + 10, badgeSize.Height + 2);
+                if (badge.Left > 14 + voltsWidth + 12 + TextRenderer.MeasureText(g, percent, Big, Size.Empty, flags).Width)
+                {
+                    using (var fill = new SolidBrush(accent)) g.FillRectangle(fill, badge);
+                    TextRenderer.DrawText(g, state, Badge, badge, online ? Color.Black : Color.FromArgb(30, 34, 38),
+                        flags | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                }
+            }
         }
 
         sealed class Threshold
