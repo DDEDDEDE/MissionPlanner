@@ -2,6 +2,7 @@
 using System;
 using System.Drawing;
 using System.Globalization;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using MissionPlanner.ArduPilot;
@@ -126,6 +127,8 @@ namespace MissionPlanner.CustomGcs
         readonly Row _speed, _altitude, _radius;
         readonly Button _fly = new Button { Text = "Fly to Coords", AutoSize = true };
         MAVState _vehicle;
+        GuidedDestination _destination;
+        int _guidedTargetVersion;
 
         internal static void Attach(FlightData screen, Control map, Control profile, FlightPanelCommands commands)
         {
@@ -148,17 +151,34 @@ namespace MissionPlanner.CustomGcs
             _altitude = new Row(table, 1, "Alt (m)", Color.FromArgb(100, 230, 140),
                 () => Send(_altitude, HasGuidedTarget, SetAltitude));
             _radius = new Row(table, 2, "Loiter R (m)", Color.FromArgb(180, 140, 255),
-                () => Send(_radius, v => RadiusParameter(v) != null,
-                (target, value) => target.Port.setParamAsync(target.SysId, target.CompId, RadiusParameter(target.Vehicle), value)));
+                () => Send(_radius, v => RadiusParameter(v) != null, SetRadius));
             table.Controls.Add(_fly, 0, 3);
             table.SetColumnSpan(_fly, 4);
             _fly.Click += (s, e) => Fly();
+            GuidedTargetBus.TargetChanged += OnGuidedTargetChanged;
+            Disposed += (s, e) =>
+            {
+                GuidedTargetBus.TargetChanged -= OnGuidedTargetChanged;
+                ForgetDestination();
+            };
             FlightPanelCommands.Tick(this, RefreshFields);
         }
 
+        void OnGuidedTargetChanged(object source)
+        {
+            if (ReferenceEquals(source, this)) return;
+            System.Threading.Interlocked.Increment(ref _guidedTargetVersion);
+            _destination?.Invalidate();
+        }
+
+        void ForgetDestination()
+        {
+            _destination?.Dispose();
+            _destination = null;
+        }
+
         static bool IsGuided(MAVState v) => string.Equals(v?.cs.mode, "GUIDED", StringComparison.OrdinalIgnoreCase);
-        static bool HasGuidedTarget(MAVState v) => IsGuided(v) &&
-            (v.GuidedMode.command != 0 || v.GuidedMode.x != 0 || v.GuidedMode.y != 0);
+        bool HasGuidedTarget(MAVState v) => _destination?.Matches(v) == true;
 
         internal static bool SpeedAvailable(MAVState v)
         {
@@ -187,11 +207,12 @@ namespace MissionPlanner.CustomGcs
             var radius = RadiusParameter(vehicle);
             bool changed = !ReferenceEquals(_vehicle, vehicle);
             _vehicle = vehicle;
+            if (_destination != null && !HasGuidedTarget(vehicle)) ForgetDestination();
             var speed = (vehicle?.cs.targetairspeed ?? 0) / CurrentState.multiplierspeed;
             bool guidedTarget = HasGuidedTarget(vehicle);
             var altitude = guidedTarget ? vehicle.GuidedMode.z :
                 (vehicle?.cs.targetalt ?? 0) / CurrentState.multiplieralt;
-            var loiter = radius == null ? 0 : vehicle.param[radius].Value;
+            var loiter = radius == null ? 0 : Math.Abs(vehicle.param[radius].Value);
             var mode = vehicle?.cs.mode?.ToUpperInvariant();
             bool autoTarget = SpeedAvailable(vehicle) || mode == "CIRCLE" || mode == "LOITER" || mode == "QLOITER";
             double? radiusTarget = mode == "CIRCLE" && vehicle.param.ContainsKey("CIRCLE_RADIUS")
@@ -218,14 +239,49 @@ namespace MissionPlanner.CustomGcs
             });
         }
 
-        static Task<bool> SetSpeed(FlightPanelCommands.Target target, float speed) =>
-            speed > 0 ? target.Port.doCommandAsync(target.SysId, target.CompId, MAVLink.MAV_CMD.DO_CHANGE_SPEED,
-                target.Vehicle.cs.firmware == Firmwares.ArduPlane ? 0 : 1, speed, -1, 0, 0, 0, 0) : Task.FromResult(false);
-
-        Task<bool> SetAltitude(FlightPanelCommands.Target selection, float altitude)
+        static Task<bool> SetSpeed(FlightPanelCommands.Target target, float speed)
         {
-            var target = selection.Vehicle.GuidedMode;
-            return SetTarget(selection, target.x / 1e7, target.y / 1e7, altitude, (MAVLink.MAV_FRAME)target.frame);
+            var vehicle = target.Vehicle;
+            bool plane = vehicle.cs.firmware == Firmwares.ArduPlane;
+            var min = plane ? BatteryPanel.Value(vehicle, "AIRSPEED_MIN") : 0;
+            var max = plane ? BatteryPanel.Value(vehicle, "AIRSPEED_MAX") :
+                BatteryPanel.Value(vehicle, "WPNAV_SPEED") / 100;
+            if (plane && min <= 0) min = BatteryPanel.Value(vehicle, "ARSPD_FBW_MIN");
+            if (plane && max <= 0) max = BatteryPanel.Value(vehicle, "ARSPD_FBW_MAX");
+            if (speed <= 0 || speed < min || (max > 0 && speed > max)) return Task.FromResult(false);
+            return target.Port.doCommandAsync(target.SysId, target.CompId, MAVLink.MAV_CMD.DO_CHANGE_SPEED,
+                plane ? 0 : 1, speed, -1, 0, 0, 0, 0);
+        }
+
+        static Task<bool> SetRadius(FlightPanelCommands.Target target, float radius)
+        {
+            var key = RadiusParameter(target.Vehicle);
+            if (key == null || radius <= 0) return Task.FromResult(false);
+            var signedRadius = target.Vehicle.param[key].Value < 0 ? -radius : radius;
+            return target.Port.setParamAsync(target.SysId, target.CompId, key, signedRadius);
+        }
+
+        async Task<bool> SetAltitude(FlightPanelCommands.Target selection, float altitude)
+        {
+            var destination = _destination;
+            if (destination?.Matches(selection.Vehicle) != true) return false;
+            var target = destination.Waypoint;
+            var lat = target.x / 1e7;
+            var lon = target.y / 1e7;
+            var distance = Distance(selection.Vehicle, lat, lon);
+            if (!distance.HasValue) return false;
+            if (CustomMessageBox.Show($"FC {selection.SysId}\n목표 {lat:F7}, {lon:F7} · 거리 {distance:0} m\n고도 {target.z:0.##} → {altitude:0.##} m",
+                "Alt Set", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return true;
+            return ReferenceEquals(_destination, destination) && destination.Matches(selection.Vehicle) &&
+                await SetTarget(selection, lat, lon, altitude, (MAVLink.MAV_FRAME)target.frame);
+        }
+
+        static double? Distance(MAVState vehicle, double lat, double lon)
+        {
+            var cs = vehicle.cs;
+            if (!(cs.lat >= -90 && cs.lat <= 90 && cs.lng >= -180 && cs.lng <= 180) ||
+                (cs.lat == 0 && cs.lng == 0)) return null;
+            return new PointLatLngAlt(cs.lat, cs.lng).GetDistance(new PointLatLngAlt(lat, lon));
         }
 
         async void Fly()
@@ -250,6 +306,12 @@ namespace MissionPlanner.CustomGcs
             parts = parsed.Split(';');
             var latitude = double.Parse(parts[0], CultureInfo.InvariantCulture);
             var longitude = double.Parse(parts[1], CultureInfo.InvariantCulture);
+            var distance = Distance(vehicle, latitude, longitude);
+            bool confirmedFar = !distance.HasValue || distance > 1000;
+            if (confirmedFar && CustomMessageBox.Show($"FC {selection.SysId}\n" +
+                (distance.HasValue ? $"목표까지 {distance:0} m입니다." : "현재 GPS 위치에서 목표 거리를 확인할 수 없습니다.") +
+                "\n이 좌표로 이동하겠습니까?", "Fly to Coords", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning) != DialogResult.Yes) return;
             var frame = HasGuidedTarget(vehicle) ? (MAVLink.MAV_FRAME)vehicle.GuidedMode.frame :
                 MAVLink.MAV_FRAME.GLOBAL_RELATIVE_ALT;
             var altitude = parts.Length == 3 ? float.Parse(parts[2], CultureInfo.InvariantCulture) /
@@ -261,7 +323,9 @@ namespace MissionPlanner.CustomGcs
                 if (!IsGuided(vehicle)) selection.Port.setMode(selection.SysId, selection.CompId, "GUIDED");
                 for (int i = 0; i < 30 && !IsGuided(vehicle) && selection.Current && !IsDisposed; i++)
                     await Task.Delay(100);
-                return await SetTarget(selection, latitude, longitude, altitude, frame);
+                var currentDistance = Distance(vehicle, latitude, longitude);
+                return (confirmedFar || (currentDistance.HasValue && currentDistance <= 1000)) &&
+                    await SetTarget(selection, latitude, longitude, altitude, frame);
             }, ok =>
             {
                 if (!ok && !IsDisposed) CustomMessageBox.Show("GUIDED 이동 명령을 적용하지 못했습니다.", "Fly to Coords");
@@ -280,15 +344,61 @@ namespace MissionPlanner.CustomGcs
             if (!Ready()) return false;
             GuidedTargetBus.Notify(this);
             if (!Ready()) return false;
+            ForgetDestination();
             if (plane)
             {
+                var version = System.Threading.Volatile.Read(ref _guidedTargetVersion);
                 var target = new Locationwp { lat = lat, lng = lon, alt = altitude, id = (ushort)MAVLink.MAV_CMD.WAYPOINT };
-                return await selection.Port.setWPAsync(selection.SysId, selection.CompId, target, 0, frame, current: 2, use_int: true) ==
-                    MAVLink.MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED;
+                var destination = new GuidedDestination(selection.Port, selection.Vehicle);
+                try
+                {
+                    if (await selection.Port.setWPAsync(selection.SysId, selection.CompId, target, 0, frame, current: 2, use_int: true) !=
+                        MAVLink.MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED) return false;
+                    destination.Waypoint = selection.Vehicle.GuidedMode;
+                    if (!Ready() || !destination.Matches(selection.Vehicle) ||
+                        version != System.Threading.Volatile.Read(ref _guidedTargetVersion)) return false;
+                    _destination = destination;
+                    return true;
+                }
+                finally { if (!ReferenceEquals(_destination, destination)) destination.Dispose(); }
             }
             selection.Port.setPositionTargetGlobalInt(selection.SysId, selection.CompId, true, false, false, false,
                 frame, lat, lon, altitude, 0, 0, 0, 0, 0);
             return true;
+        }
+
+        sealed class GuidedDestination : IDisposable
+        {
+            readonly FlightPanelCommands.Target _target;
+            readonly int _guidedMode;
+            volatile bool _invalid;
+            internal MAVLink.mavlink_mission_item_int_t Waypoint;
+
+            internal GuidedDestination(MAVLinkInterface port, MAVState vehicle)
+            {
+                _guidedMode = MissionPlanner.ArduPilot.Common.getModesList(vehicle.cs.firmware)
+                    .First(entry => string.Equals(entry.Value, "GUIDED", StringComparison.OrdinalIgnoreCase)).Key;
+                _target = new FlightPanelCommands.Target(port, vehicle);
+                port.OnPacketReceived += PacketReceived;
+            }
+
+            void PacketReceived(object sender, MAVLink.MAVLinkMessage packet)
+            {
+                if (packet.sysid == _target.SysId && packet.compid == _target.CompId &&
+                    packet.msgid == (uint)MAVLink.MAVLINK_MSG_ID.HEARTBEAT &&
+                    packet.ToStructure<MAVLink.mavlink_heartbeat_t>().custom_mode != _guidedMode)
+                    Invalidate();
+            }
+
+            internal void Invalidate() => _invalid = true;
+            internal bool Matches(MAVState vehicle) => !_invalid && ReferenceEquals(vehicle, _target.Vehicle) &&
+                _target.Current && IsGuided(vehicle) && Waypoint.Equals(vehicle.GuidedMode);
+
+            public void Dispose()
+            {
+                _target.Port.OnPacketReceived -= PacketReceived;
+                _target.Dispose();
+            }
         }
 
         sealed class Row
