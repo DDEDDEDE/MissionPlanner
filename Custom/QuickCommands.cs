@@ -12,17 +12,20 @@ namespace MissionPlanner.CustomGcs
 {
     internal sealed class QuickCommands
     {
-        readonly MainV2 _owner;
+        readonly Form _owner;
+        readonly ToolStrip _menu;
         readonly Timer _timer = new Timer { Interval = 300 };
         readonly List<ToolStripButton> _buttons = new List<ToolStripButton>();
         readonly ToolStripButton _arm, _checks, _takeoff;
         bool _busy;
 
-        internal static void Attach(MainV2 owner) => new QuickCommands(owner);
+        internal static void Attach(MainV2 owner) => new QuickCommands(owner, owner.MainMenu,
+            () => MainV2.View?.ShowScreen("Simulation"));
 
-        QuickCommands(MainV2 owner)
+        QuickCommands(Form owner, ToolStrip menu, Action showSimulation)
         {
             _owner = owner;
+            _menu = menu;
             AddMode("QSTAB", "QSTABILIZE", "✥");
             _arm = Add("ARM", "⏻", s => ArmAsync(s));
             AddMode("AUTO", "AUTO", "▶");
@@ -36,11 +39,11 @@ namespace MissionPlanner.CustomGcs
             _checks = Add("ARMCHK", "✓", ToggleChecksAsync);
             var sitl = MakeButton("SITL", "▣");
             sitl.ToolTipText = "SIMULATION 화면 열기";
-            sitl.Click += (s, e) => MainV2.View?.ShowScreen("Simulation");
+            sitl.Click += (s, e) => showSimulation();
             _buttons.Add(sitl);
             // Right alignment lays out collection order from right to left.
             foreach (var button in _buttons.AsEnumerable().Reverse())
-                _owner.MainMenu.Items.Add(button);
+                _menu.Items.Add(button);
             _owner.Disposed += (s, e) => _timer.Dispose();
             _timer.Tick += (s, e) => Refresh();
             Refresh();
@@ -99,7 +102,7 @@ namespace MissionPlanner.CustomGcs
             _checks.Text = hasChecks && target.Vehicle.param["ARMING_CHECK"].Value == 0 ? "ARMCHK OFF" : "ARMCHK";
             bool airborne = target?.Airborne == true;
             _takeoff.Text = airborne ? "LAND" : "TAKEOFF";
-            _takeoff.ForeColor = airborne ? Color.Orange : _owner.MainMenu.ForeColor;
+            _takeoff.ForeColor = airborne ? Color.Orange : _menu.ForeColor;
             _takeoff.Enabled = connected && armed && (airborne ? target.Supports(target.LandMode) : target.CanTakeoff);
         }
 
@@ -196,7 +199,7 @@ namespace MissionPlanner.CustomGcs
                 if (!selection.Current || !selection.CanTakeoff || !await SetModeAsync(selection, "GUIDED") ||
                     !selection.Current || !selection.Vehicle.cs.armed || selection.Airborne) return false;
                 return await selection.Port.doCommandAsync(selection.Vehicle.sysid, selection.Vehicle.compid,
-                    MAVLink.MAV_CMD.NAV_TAKEOFF, 0, 0, 0, 0, 0, 0, (float)altitude.Value);
+                    MAVLink.MAV_CMD.TAKEOFF, 0, 0, 0, 0, 0, 0, (float)altitude.Value);
             }
         }
 
