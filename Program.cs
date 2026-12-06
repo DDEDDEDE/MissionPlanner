@@ -342,6 +342,9 @@ namespace MissionPlanner
             }
             Console.WriteLine("Setup GMaps 2");
             // add my custom map providers
+#if !LIB
+            MissionPlanner.CustomGcs.CustomMapRegistration.Register(); // custom: map providers and API keys
+#endif
             GMap.NET.MapProviders.GMapProviders.List.Add(Maps.WMSProvider.Instance);
             GMap.NET.MapProviders.GMapProviders.List.Add(Maps.WMTSProvider.Instance);
             GMap.NET.MapProviders.GMapProviders.List.Add(Maps.Custom.Instance);
