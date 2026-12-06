@@ -55,7 +55,7 @@ namespace MissionPlanner.CustomGcs
 
         public static string Describe(IEnumerable<KeyValuePair<string, double>> changes) =>
             string.Join("\n", changes.Select(
-                pair => $"{pair.Key} = {pair.Value.ToString("0.###", CultureInfo.InvariantCulture)}"));
+                pair => $"{pair.Key} = {((float)pair.Value).ToString("G8", CultureInfo.InvariantCulture)}"));
     }
 }
 #endif

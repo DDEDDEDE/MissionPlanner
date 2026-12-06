@@ -263,6 +263,7 @@ namespace MissionPlanner.GCSViews
                 if (isConnected && gotAllParams) AddBackstageViewPage(typeof(ConfigFFT), "FFT Setup"); // custom: Harmonic Notch
                 AddBackstageViewPage(typeof(MissionPlanner.CustomGcs.PidGuidePage), "PID 튜닝 매뉴얼"); // custom: PID guide
                 AddBackstageViewPage(typeof(MissionPlanner.CustomGcs.AutoTuneWizard), "AutoTune 가이드"); // custom: AutoTune wizard
+                AddBackstageViewPage(typeof(MissionPlanner.CustomGcs.SliderTuning), "Custom Slider Tuning"); // custom: PID slider and QuadPlane tuning
 #endif
                 foreach (var item in pluginViewPages)
                 {
