@@ -33,6 +33,14 @@ namespace MissionPlanner.CustomGcs
 
         public double DefaultOpacity { get; set; } = 0.9;
 
+        /// <summary>When true, Show() does not take focus from the main window (for auto-shown panels).</summary>
+        public bool ShowInactive { get; set; }
+
+        protected override bool ShowWithoutActivation => ShowInactive;
+
+        /// <summary>Raised when the title bar is double-clicked.</summary>
+        public event EventHandler TitleDoubleClick;
+
         readonly Panel _title;
         readonly Label _titleLabel;
         readonly TrackBar _opacityBar;
@@ -92,6 +100,7 @@ namespace MissionPlanner.CustomGcs
                 c.MouseDown += TitleMouseDown;
                 c.MouseMove += TitleMouseMove;
                 c.MouseUp += (s, e) => { if (_dragging) { _dragging = false; SaveState(); } };
+                c.DoubleClick += (s, e) => TitleDoubleClick?.Invoke(this, EventArgs.Empty);
             }
 
             ResizeEnd += (s, e) => SaveState();
@@ -167,13 +176,19 @@ namespace MissionPlanner.CustomGcs
 
         string K(string field) => "Float_" + PanelKey + "_" + field;
 
+        bool _loading;
+
         void LoadState()
         {
             var s = Settings.Instance;
             var op = s.GetDouble(K("Opacity"), DefaultOpacity);
             op = Math.Max(0.3, Math.Min(1.0, op));
             Opacity = op;
-            _opacityBar.Value = (int)Math.Round(op * 100);
+            // the trackbar's ValueChanged calls SaveState; without the guard it would store the
+            // not-yet-positioned (0,0) location and the check below would then "restore" it
+            _loading = true;
+            try { _opacityBar.Value = (int)Math.Round(op * 100); }
+            finally { _loading = false; }
 
             if (s.ContainsKey(K("X")) && s.ContainsKey(K("Y")))
             {
@@ -190,7 +205,7 @@ namespace MissionPlanner.CustomGcs
 
         public void SaveState()
         {
-            if (WindowState != FormWindowState.Normal || !IsHandleCreated) return;
+            if (_loading || WindowState != FormWindowState.Normal || !IsHandleCreated) return;
             var s = Settings.Instance;
             s[K("X")] = Left.ToString();
             s[K("Y")] = Top.ToString();
