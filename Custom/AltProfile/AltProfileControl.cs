@@ -567,6 +567,12 @@ namespace MissionPlanner.CustomGcs.AltProfile
                     var cx = X((s.StartKm + s.EndKm) / 2, x0, x1, r);
                     var cy = Y(s.PeakAlt / 2, y0, y1, r);
                     var rect = new RectangleF(cx - size.Width / 2, cy - size.Height / 2, size.Width + 4, size.Height + 2);
+                    // keep the box inside the plot: short flights put the centre near an edge.
+                    // Top limit is below the legend row (drawn later); a box taller than the
+                    // plot overflows downwards so the "#n" header stays readable.
+                    const int legendH = 16;
+                    rect.X = Math.Max(r.Left, Math.Min(rect.X, r.Right - rect.Width));
+                    rect.Y = Math.Max(r.Top + legendH, Math.Min(rect.Y, r.Bottom - rect.Height));
                     g.FillRectangle(bg, rect);
                     g.DrawString(text, Font, fg, rect.X + 2, rect.Y + 1);
                 }
