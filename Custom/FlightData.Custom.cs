@@ -40,6 +40,7 @@ namespace MissionPlanner.GCSViews
                 InitCompass();
                 InitInfoBox();
                 InitHud();
+                InitTlogExport();
             }
             catch (Exception ex)
             {
