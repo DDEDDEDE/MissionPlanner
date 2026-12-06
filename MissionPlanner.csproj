@@ -1068,6 +1068,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.ComponentModel.Annotations" Version="5.0.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <PackageReference Include="System.Management" Version="8.0.0" />
   </ItemGroup>
   <ItemGroup>
@@ -1188,6 +1189,8 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Plugins\example23-switch.resx" />
+    <Content Include="Custom\Map3D\map3d.html" TargetPath="Map3D\map3d.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Custom\Map3D\models\*.glb" TargetPath="Map3D\models\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="Custom\Tuning\pid_guide_ko.md" LogicalName="MissionPlanner.CustomGcs.pid_guide_ko.md" />
     <EmbeddedResource Include="Custom\Tuning\pid_table.json" LogicalName="MissionPlanner.CustomGcs.pid_table.json" />
     <EmbeddedResource Include="Custom\Params\param_desc_ko.json" LogicalName="MissionPlanner.CustomGcs.param_desc_ko.json" />
