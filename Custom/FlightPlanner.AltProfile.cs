@@ -14,6 +14,7 @@ namespace MissionPlanner.GCSViews
         PlanAltProfile _planProfile;
         Timer _planProfileTimer;
         int _planTerrainRetries;
+        int _planGridRightMargin;
         bool IsPlanMission => cmb_missiontype.SelectedValue is MAVLink.MAV_MISSION_TYPE missionType &&
             missionType == MAVLink.MAV_MISSION_TYPE.MISSION;
 
@@ -22,9 +23,10 @@ namespace MissionPlanner.GCSViews
             _planProfile = new PlanAltProfile(() => MovePlanHistory(-1), () => MovePlanHistory(1));
             _planProfile.WaypointShifted += ShiftProfilePoint;
             _planProfile.WarningShifted += ShiftPlanWarning;
-            panelMap.Controls.Add(_planProfile);
+            _planGridRightMargin = Math.Max(0, panelWaypoints.ClientSize.Width - Commands.Right);
+            panelWaypoints.Controls.Add(_planProfile);
             _planProfile.BringToFront();
-            panelMap.Resize += (s, e) => PlacePlanProfile();
+            panelWaypoints.Resize += (s, e) => PlacePlanProfile();
             PlacePlanProfile();
 
             _planProfileTimer = new Timer { Interval = 350 };
@@ -40,7 +42,7 @@ namespace MissionPlanner.GCSViews
                 _planHistory.Clear();
                 _planHistory.Add(CapturePlanRows());
                 _planHistoryPosition = 0;
-                _planProfile.Visible = IsPlanMission;
+                PlacePlanProfile();
                 QueuePlanProfile();
             };
             VisibleChanged += (s, e) =>
@@ -49,17 +51,19 @@ namespace MissionPlanner.GCSViews
                 else _planProfileTimer.Stop();
             };
             Disposed += (s, e) => _planProfileTimer.Dispose();
-            _planProfile.Visible = IsPlanMission;
             InitTerrainAvoidance();
             QueuePlanProfile();
         }
 
         void PlacePlanProfile()
         {
-            var width = Math.Min(panelMap.ClientSize.Width, Math.Max(375, (int)(panelMap.ClientSize.Width * .6)));
-            var height = Math.Min(panelMap.ClientSize.Height, Math.Max(172, (int)(panelMap.ClientSize.Height * .34)));
-            _planProfile.Bounds = new Rectangle(Math.Max(0, panelMap.ClientSize.Width - width - 8),
-                Math.Max(0, panelMap.ClientSize.Height - height - 8), width, height);
+            int available = Math.Max(0, panelWaypoints.ClientSize.Width - Commands.Left - _planGridRightMargin);
+            bool show = IsPlanMission && panelWaypoints.ClientSize.Height > Commands.Top + 32 && available > 200;
+            int chartWidth = show ? (int)(available * .45) : 0;
+            Commands.Width = available - (show ? chartWidth + 4 : 0);
+            if (show)
+                _planProfile.Bounds = new Rectangle(Commands.Right + 4, Commands.Top, chartWidth, Commands.Height);
+            _planProfile.Visible = show;
         }
 
         void QueuePlanProfile()

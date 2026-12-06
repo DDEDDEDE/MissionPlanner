@@ -59,7 +59,7 @@ namespace MissionPlanner.CustomGcs.AltProfile
         {
             if (data.Mission.Count < 2) return;
             var pts = data.Mission.Select(m => new PointF(X(m.DistKm, x0, x1, r), Y(m.Alt, y0, y1, r))).ToArray();
-            using (var pen = new Pen(Color.FromArgb(170, color ?? ColMission), 1.5f) { DashStyle = DashStyle.Dash })
+            using (var pen = new Pen(Color.FromArgb(170, ColMission), 1.5f) { DashStyle = DashStyle.Dash })
                 g.DrawLines(pen, pts);
             using (var br = new SolidBrush(color ?? ColMission))
             using (var tb = new SolidBrush(Color.White))
