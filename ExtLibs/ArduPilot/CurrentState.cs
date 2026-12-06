@@ -1280,6 +1280,9 @@ namespace MissionPlanner
                 // check against get
                 if (messageHigh == value)
                     return;
+#if !LIB
+                if (MessageHighFilter.Suppress?.Invoke(this, value) == true) return; // custom: per-message cooldown
+#endif
                 log.Info("messageHigh " + value);
                 _messageHighTime = DateTime.Now;
                 _messagehigh = value;

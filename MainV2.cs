@@ -1105,6 +1105,9 @@ namespace MissionPlanner
 
             // save config to test we have write access
             SaveConfig();
+#if !LIB
+            MissionPlanner.CustomGcs.QuickCommands.Attach(this); // custom: quick flight commands
+#endif
         }
 
         void cmb_sysid_Click(object sender, EventArgs e)
@@ -4046,6 +4049,9 @@ namespace MissionPlanner
 
         private void checkupdate(object stuff)
         {
+#if !LIB
+            if (MissionPlanner.CustomGcs.HelpBuildInfo.UseForkUpdates) return; // custom: check fork releases only on request
+#endif
             if (Program.WindowsStoreApp)
                 return;
 

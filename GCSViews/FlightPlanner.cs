@@ -63,6 +63,9 @@ namespace MissionPlanner.GCSViews
         {
             InitializeComponent();
             Init();
+#if !LIB
+            CustomInit(); // custom: PLAN mission editing and altitude profile
+#endif
         }
 
 

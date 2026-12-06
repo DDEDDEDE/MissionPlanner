@@ -642,6 +642,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                             }
                             row.Cells[Desc.Index].Value = metaDataDescription;
                             row.Cells[Desc.Index].ToolTipText = AddNewLinesForTooltip(metaDataDescription);
+#if !LIB
+                            MissionPlanner.CustomGcs.ParameterDescriptions.ApplyToCell(row.Cells[Desc.Index], value, metaDataDescription, MainV2.comPort.MAV.cs.firmware.ToString()); // custom: localized Desc and bilingual tooltip
+#endif
                         }
                     }
                     catch (Exception ex)
@@ -904,6 +907,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     }
                     foreach (DataGridViewCell cell in row.Cells)
                     {
+#if !LIB
+                        if (cell.OwningColumn == Desc && filter.IsMatch(cell.ToolTipText ?? "")) { row.Visible = true; break; } // custom: search bilingual description
+#endif
                         if (cell.Value != null && filter.IsMatch(cell.Value.ToString()))
                         {
                             row.Visible = true;

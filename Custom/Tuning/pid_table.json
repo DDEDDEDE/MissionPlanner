@@ -1,0 +1,356 @@
+{
+  "sourcePriority": [
+    "Mission Planner 추가 기능 매뉴얼 V1.6.3.pdf, 3·10·13장",
+    "CHANGELOG.md, CONFIG Auto-Link PIDs 및 변경사항비교",
+    "pid_parameter_reference.md",
+    "pid_tuning_reference.org.md"
+  ],
+  "rate": [
+    {
+      "prop": 5,
+      "p": 0.135,
+      "i": 0.135,
+      "d": 0.0036,
+      "imax": 1,
+      "flte": 20,
+      "fltd": 0,
+      "source": "pid_parameter_reference.md §1 Rate PID (Roll/Pitch 공통)"
+    },
+    {
+      "prop": 7,
+      "p": 0.11,
+      "i": 0.11,
+      "d": 0.0028,
+      "imax": 1,
+      "flte": 20,
+      "fltd": 0,
+      "source": "pid_parameter_reference.md §1 Rate PID (Roll/Pitch 공통)"
+    },
+    {
+      "prop": 10,
+      "p": 0.09,
+      "i": 0.09,
+      "d": 0.0018,
+      "imax": 1,
+      "flte": 20,
+      "fltd": 0,
+      "source": "pid_parameter_reference.md §1 Rate PID (Roll/Pitch 공통)"
+    },
+    {
+      "prop": 12,
+      "p": 0.075,
+      "i": 0.075,
+      "d": 0.0014,
+      "imax": 0.8,
+      "flte": 15,
+      "fltd": 0,
+      "source": "pid_parameter_reference.md §1 Rate PID (Roll/Pitch 공통)"
+    },
+    {
+      "prop": 14,
+      "p": 0.06,
+      "i": 0.06,
+      "d": 0.0011,
+      "imax": 0.8,
+      "flte": 12,
+      "fltd": 0,
+      "source": "pid_parameter_reference.md §1 Rate PID (Roll/Pitch 공통)"
+    },
+    {
+      "prop": 15,
+      "p": 0.055,
+      "i": 0.055,
+      "d": 0.001,
+      "imax": 0.8,
+      "flte": 10,
+      "fltd": 0,
+      "source": "pid_parameter_reference.md §1 Rate PID (Roll/Pitch 공통)"
+    },
+    {
+      "prop": 17,
+      "p": 0.045,
+      "i": 0.045,
+      "d": 0.0008,
+      "imax": 0.5,
+      "flte": 8,
+      "fltd": 0,
+      "source": "pid_parameter_reference.md §1 Rate PID (Roll/Pitch 공통)"
+    },
+    {
+      "prop": 18,
+      "p": 0.042,
+      "i": 0.042,
+      "d": 0.0007,
+      "imax": 0.5,
+      "flte": 8,
+      "fltd": 0,
+      "source": "pid_parameter_reference.md §1 Rate PID (Roll/Pitch 공통)"
+    },
+    {
+      "prop": 20,
+      "p": 0.035,
+      "i": 0.035,
+      "d": 0.0005,
+      "imax": 0.5,
+      "flte": 5,
+      "fltd": 0,
+      "source": "pid_parameter_reference.md §1 Rate PID (Roll/Pitch 공통)"
+    },
+    {
+      "prop": 22,
+      "p": 0.03,
+      "i": 0.03,
+      "d": 0.0004,
+      "imax": 0.5,
+      "flte": 5,
+      "fltd": 0,
+      "source": "pid_parameter_reference.md §1 Rate PID (Roll/Pitch 공통)"
+    },
+    {
+      "prop": 28,
+      "p": 0.025,
+      "i": 0.025,
+      "d": 0.0003,
+      "imax": 0.3,
+      "flte": 4,
+      "fltd": 0,
+      "source": "pid_parameter_reference.md §1 Rate PID (Roll/Pitch 공통)"
+    }
+  ],
+  "yaw": [
+    {
+      "prop": 5,
+      "p": 0.095,
+      "i": 0.014,
+      "d": 0,
+      "flte": 20,
+      "source": "pid_parameter_reference.md §1 Rate Yaw PID"
+    },
+    {
+      "prop": 7,
+      "p": 0.077,
+      "i": 0.011,
+      "d": 0,
+      "flte": 20,
+      "source": "pid_parameter_reference.md §1 Rate Yaw PID"
+    },
+    {
+      "prop": 10,
+      "p": 0.063,
+      "i": 0.009,
+      "d": 0,
+      "flte": 15,
+      "source": "pid_parameter_reference.md §1 Rate Yaw PID"
+    },
+    {
+      "prop": 14,
+      "p": 0.042,
+      "i": 0.006,
+      "d": 0,
+      "flte": 10,
+      "source": "pid_parameter_reference.md §1 Rate Yaw PID"
+    },
+    {
+      "prop": 15,
+      "p": 0.038,
+      "i": 0.006,
+      "d": 0,
+      "flte": 8,
+      "source": "pid_parameter_reference.md §1 Rate Yaw PID"
+    },
+    {
+      "prop": 20,
+      "p": 0.025,
+      "i": 0.004,
+      "d": 0,
+      "flte": 5,
+      "source": "pid_parameter_reference.md §1 Rate Yaw PID"
+    },
+    {
+      "prop": 28,
+      "p": 0.018,
+      "i": 0.003,
+      "d": 0,
+      "flte": 4,
+      "source": "pid_parameter_reference.md §1 Rate Yaw PID"
+    }
+  ],
+  "angle": [
+    {
+      "prop": 5,
+      "min": 6,
+      "max": 7,
+      "yaw": 4.5,
+      "source": "pid_parameter_reference.md §1 Stabilize (Angle P)"
+    },
+    {
+      "prop": 7,
+      "min": 5,
+      "max": 6,
+      "yaw": 4,
+      "source": "pid_parameter_reference.md §1 Stabilize (Angle P)"
+    },
+    {
+      "prop": 10,
+      "min": 4.5,
+      "max": 4.5,
+      "yaw": 3.5,
+      "source": "pid_parameter_reference.md §1 Stabilize (Angle P)"
+    },
+    {
+      "prop": 14,
+      "min": 3.5,
+      "max": 4,
+      "yaw": 3,
+      "source": "pid_parameter_reference.md §1 Stabilize (Angle P)"
+    },
+    {
+      "prop": 15,
+      "min": 3.5,
+      "max": 3.5,
+      "yaw": 2.5,
+      "source": "pid_parameter_reference.md §1 Stabilize (Angle P)"
+    },
+    {
+      "prop": 20,
+      "min": 3,
+      "max": 3,
+      "yaw": 2,
+      "source": "pid_parameter_reference.md §1 Stabilize (Angle P)"
+    },
+    {
+      "prop": 28,
+      "min": 2.5,
+      "max": 2.5,
+      "yaw": 1.5,
+      "source": "pid_parameter_reference.md §1 Stabilize (Angle P)"
+    }
+  ],
+  "accel": [
+    {
+      "prop": 5,
+      "rp": 180000,
+      "yaw": 60000,
+      "source": "pid_parameter_reference.md §2 Accel Max"
+    },
+    {
+      "prop": 7,
+      "rp": 120000,
+      "yaw": 40000,
+      "source": "pid_parameter_reference.md §2 Accel Max"
+    },
+    {
+      "prop": 10,
+      "rp": 80000,
+      "yaw": 27000,
+      "source": "pid_parameter_reference.md §2 Accel Max"
+    },
+    {
+      "prop": 14,
+      "rp": 60000,
+      "yaw": 18000,
+      "source": "pid_parameter_reference.md §2 Accel Max"
+    },
+    {
+      "prop": 15,
+      "rp": 50000,
+      "yaw": 15000,
+      "source": "pid_parameter_reference.md §2 Accel Max"
+    },
+    {
+      "prop": 20,
+      "rp": 40000,
+      "yaw": 12000,
+      "source": "pid_parameter_reference.md §2 Accel Max"
+    },
+    {
+      "prop": 28,
+      "rp": 30000,
+      "yaw": 9000,
+      "source": "pid_parameter_reference.md §2 Accel Max"
+    }
+  ],
+  "weight": [
+    {
+      "from": 0.3,
+      "to": 1,
+      "min": 1.15,
+      "max": 1.2,
+      "source": "pid_parameter_reference.md §5 기체 무게별 보정 계수"
+    },
+    {
+      "from": 1,
+      "to": 3,
+      "min": 1.05,
+      "max": 1.15,
+      "source": "pid_parameter_reference.md §5 기체 무게별 보정 계수"
+    },
+    {
+      "from": 3,
+      "to": 5,
+      "min": 0.95,
+      "max": 1.05,
+      "source": "pid_parameter_reference.md §5 기체 무게별 보정 계수"
+    },
+    {
+      "from": 5,
+      "to": 10,
+      "min": 0.8,
+      "max": 0.95,
+      "source": "pid_parameter_reference.md §5 기체 무게별 보정 계수"
+    },
+    {
+      "from": 10,
+      "to": 15,
+      "min": 0.65,
+      "max": 0.8,
+      "source": "pid_parameter_reference.md §5 기체 무게별 보정 계수"
+    },
+    {
+      "from": 15,
+      "to": 25,
+      "min": 0.55,
+      "max": 0.65,
+      "source": "pid_parameter_reference.md §5 기체 무게별 보정 계수"
+    },
+    {
+      "from": 25,
+      "to": 50,
+      "min": 0.45,
+      "max": 0.55,
+      "source": "pid_parameter_reference.md §5 기체 무게별 보정 계수"
+    }
+  ],
+  "gyro": [
+    {
+      "prop": 5,
+      "min": 80,
+      "max": 80,
+      "source": "pid_tuning_reference.org.md §1 프롭 크기별 기본 설정, INS_GYRO_FILTER"
+    },
+    {
+      "prop": 10,
+      "min": 40,
+      "max": 40,
+      "source": "pid_tuning_reference.org.md §1 프롭 크기별 기본 설정, INS_GYRO_FILTER"
+    },
+    {
+      "prop": 15,
+      "min": 30,
+      "max": 30,
+      "source": "pid_tuning_reference.org.md §1 프롭 크기별 기본 설정, INS_GYRO_FILTER"
+    },
+    {
+      "prop": 20,
+      "min": 20,
+      "max": 20,
+      "source": "pid_tuning_reference.org.md §1 프롭 크기별 기본 설정, INS_GYRO_FILTER"
+    },
+    {
+      "prop": 30,
+      "min": 10,
+      "max": 15,
+      "source": "pid_tuning_reference.org.md §1 프롭 크기별 기본 설정, INS_GYRO_FILTER"
+    }
+  ]
+}

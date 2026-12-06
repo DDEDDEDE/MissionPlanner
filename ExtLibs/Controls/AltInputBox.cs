@@ -87,6 +87,9 @@ namespace MissionPlanner.Controls
             // TextBox for altitude input
             textBoxAlt.Size = new Size(form.ClientSize.Width - comboBoxFrame.Width - 3 * xMargin, 20);
             textBoxAlt.Text = alt;
+#if !LIB
+            GuidedInputHooks.InitializeAltitude?.Invoke(title, promptText, textBoxAlt); // custom: drag guided altitude
+#endif
 
             // OK Button
             buttonOk.Size = new Size(75, 23);

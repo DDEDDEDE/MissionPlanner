@@ -12,6 +12,9 @@ namespace MissionPlanner.GCSViews
         public Help()
         {
             InitializeComponent();
+#if !LIB
+            MissionPlanner.CustomGcs.HelpBuildInfo.Attach(this, BUT_updatecheck, BUT_betaupdate, linkLabel1); // custom: fork build information and release check
+#endif
         }
 
         public void Activate()
