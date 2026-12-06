@@ -71,8 +71,9 @@ namespace MissionPlanner.GCSViews
             panel.Body.Controls.Add(_compass);
             panel.FormClosing += (s, e) =>
             {
-                // ✕ by the user turns the feature off; owner/app shutdown must not change the setting
-                if (e.CloseReason == CloseReason.UserClosing && _chkCompass.Checked)
+                // ✕ by the user turns the feature off; owner/app shutdown must not change the setting.
+                // DisposeCustom's Close() also reports UserClosing, but it clears _compassPanel first.
+                if (e.CloseReason == CloseReason.UserClosing && _compassPanel == panel && _chkCompass.Checked)
                     _chkCompass.Checked = false;
             };
             panel.FormClosed += (s, e) =>
