@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -18,7 +19,6 @@ namespace MissionPlanner.CustomGcs
         readonly FlightPanelCommands _commands;
         readonly Dictionary<string, Threshold> _thresholds = new Dictionary<string, Threshold>();
         readonly Dictionary<string, ComboBox> _actions = new Dictionary<string, ComboBox>();
-        readonly Dictionary<string, float> _restore = new Dictionary<string, float>();
         readonly Label _used = new Label { AutoSize = true };
         readonly Label _warningLabel = MakeLabel("BATT WARN"), _criticalLabel = MakeLabel("BATT CRIT");
         readonly CheckBox _volts, _capacity;
@@ -106,7 +106,12 @@ namespace MissionPlanner.CustomGcs
                 if (!ReferenceEquals(vehicle, _vehicle) || !Has(vehicle, key) ||
                     !(list.SelectedItem is KeyValuePair<int, string> option)) return;
                 using (var target = new FlightPanelCommands.Target(port, vehicle))
-                    await _commands.Run(target, () => Set(target, key, option.Key), ok => Finish(ok, null));
+                    await _commands.Run(target, async () =>
+                    {
+                        var prior = Value(vehicle, key);
+                        return !ConfirmChange(target, (key, prior, option.Key)) ||
+                            await Set(target, key, option.Key);
+                    }, ok => Finish(ok, null));
             };
         }
 
@@ -136,7 +141,6 @@ namespace MissionPlanner.CustomGcs
             {
                 _vehicle = v;
                 _stream = stream;
-                _restore.Clear();
                 _initialVoltage = 0;
                 foreach (var action in _actions.Values) action.Items.Clear();
                 foreach (var threshold in _thresholds.Values) threshold.Last = float.NaN;
@@ -205,7 +209,7 @@ namespace MissionPlanner.CustomGcs
             bool active = Value(_vehicle, low) > 0 || Value(_vehicle, critical) > 0;
             box.Checked = active;
             box.Enabled = !_commands.Busy && Has(_vehicle, low) && Has(_vehicle, critical) &&
-                (active || _restore.ContainsKey(low) || _restore.ContainsKey(critical));
+                (active || Restore(_vehicle, low) > 0 || Restore(_vehicle, critical) > 0);
         }
 
         internal static bool ValidPair(double low, double critical) =>
@@ -229,9 +233,12 @@ namespace MissionPlanner.CustomGcs
                 return;
             }
             using (var target = new FlightPanelCommands.Target(port, v))
-                await _commands.Run(target, () =>
-                    ValidPair(key == low ? value : Value(v, low), key == critical ? value : Value(v, critical))
-                        ? Set(target, key, value) : Task.FromResult(false), ok => Finish(ok, key));
+                await _commands.Run(target, async () =>
+                {
+                    if (!ConfirmChange(target, (key, Value(v, key), value))) return true;
+                    return ValidPair(key == low ? value : Value(v, low), key == critical ? value : Value(v, critical)) &&
+                        await Set(target, key, value);
+                }, ok => Finish(ok, key));
         }
 
         async Task SetCondition(string low, string critical, bool enable)
@@ -239,29 +246,67 @@ namespace MissionPlanner.CustomGcs
             var port = FlightPanelCommands.Connected;
             var v = port?.MAV;
             if (_commands.Busy || !ReferenceEquals(v, _vehicle) || !Has(v, low) || !Has(v, critical)) return;
-            if (!enable)
-            {
-                if (Value(v, low) > 0) _restore[low] = Value(v, low);
-                if (Value(v, critical) > 0) _restore[critical] = Value(v, critical);
-            }
-            _restore.TryGetValue(low, out var lowValue);
-            _restore.TryGetValue(critical, out var criticalValue);
             using (var target = new FlightPanelCommands.Target(port, v))
                 await _commands.Run(target, async () =>
             {
+                var oldLow = Value(v, low);
+                var oldCritical = Value(v, critical);
+                var lowValue = enable ? Restore(v, low) : 0;
+                var criticalValue = enable ? Restore(v, critical) : 0;
                 if (enable && !ValidPair(lowValue, criticalValue)) return false;
+                if (!ConfirmChange(target, (low, oldLow, lowValue), (critical, oldCritical, criticalValue))) return true;
                 if (enable)
                 {
                     if (!ValidPair(lowValue, Value(v, critical))) return false;
                     return await Set(target, low, lowValue) && ValidPair(Value(v, low), criticalValue) &&
                         await Set(target, critical, criticalValue);
                 }
+                Settings.Instance[RestoreKey(v, low)] = oldLow.ToString("R", CultureInfo.InvariantCulture);
+                Settings.Instance[RestoreKey(v, critical)] = oldCritical.ToString("R", CultureInfo.InvariantCulture);
+                Settings.Instance.Save();
                 return await Set(target, critical, 0) && await Set(target, low, 0);
             }, ok => Finish(ok, null));
         }
 
+        static string RestoreKey(MAVState v, string key) => $"Custom_BatteryRestore_{v.cs.firmware}_{v.sysid}_{key}";
+
+        static float Restore(MAVState v, string key) => v != null &&
+            float.TryParse(Settings.Instance[RestoreKey(v, key)], NumberStyles.Float, CultureInfo.InvariantCulture, out var saved) &&
+            saved > 0 && !float.IsInfinity(saved) ? saved : 0;
+
+        static bool ImmediateRisk(MAVState vehicle, string key, float value)
+        {
+            if (value <= 0) return false;
+            var state = vehicle.cs;
+            var capacity = Value(vehicle, "BATT_CAPACITY");
+            if (key.EndsWith("_VOLT", StringComparison.Ordinal))
+                return state.battery_voltage > 0 && value >= state.battery_voltage;
+            return key.EndsWith("_MAH", StringComparison.Ordinal) && capacity > 0 && state.battery_usedmah >= 0 &&
+                value >= Math.Max(0, capacity - state.battery_usedmah);
+        }
+
+        bool ConfirmChange(FlightPanelCommands.Target target, params (string key, float before, float after)[] changes)
+        {
+            var vehicle = target.Vehicle;
+            if (!target.Current || IsDisposed) return false;
+            if (vehicle.cs.armed && changes.Any(change => change.after == 0 && change.before != 0))
+            {
+                CustomMessageBox.Show("ARM 상태에서는 배터리 failsafe 임계값을 끄거나 동작을 None으로 바꿀 수 없습니다.", "Battery");
+                return false;
+            }
+            var risk = changes.Any(change => ImmediateRisk(vehicle, change.key, change.after));
+            var text = $"FC {target.SysId} 배터리 설정\n" +
+                string.Join("\n", changes.Select(change => $"{change.key}: {change.before:G} → {change.after:G}"));
+            if (vehicle.cs.armed) text += "\nARM 상태입니다.";
+            if (risk) text += "\n현재 전압 또는 남은 용량 기준으로 failsafe가 즉시 발동할 수 있습니다.";
+            return CustomMessageBox.Show(text, "Battery", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes &&
+                target.Current && !IsDisposed && changes.All(change => Value(vehicle, change.key).Equals(change.before)) &&
+                (risk || !changes.Any(change => ImmediateRisk(vehicle, change.key, change.after)));
+        }
+
         async Task<bool> Set(FlightPanelCommands.Target target, string key, float value) =>
             !IsDisposed && target.Current && !target.Port.giveComport && Has(target.Vehicle, key) &&
+            (value != 0 || !target.Vehicle.cs.armed || Value(target.Vehicle, key) == 0) &&
             await target.Port.setParamAsync(target.SysId, target.CompId, key, value) &&
             target.Current && Value(target.Vehicle, key).Equals(value);
 
