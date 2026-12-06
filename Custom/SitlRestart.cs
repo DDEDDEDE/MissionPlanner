@@ -1,7 +1,10 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
+using System.Net;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using log4net;
 using MissionPlanner.Controls;
@@ -57,6 +60,10 @@ namespace MissionPlanner.CustomGcs
 
             log.Info("SITL restart: " + _last.FileName + " " + _last.Arguments);
 
+            // must be read before the disconnect below closes the socket
+            var target = ResolveReconnectTarget(_last.Arguments);
+            log.Info("SITL restart: reconnect target " + target.host + ":" + target.port + " (" + target.source + ")");
+
             MainV2.instance.InvokeIfRequired(() =>
             {
                 try { MainV2.instance.doDisconnect(MainV2.comPort); } catch (Exception ex) { log.Warn(ex); }
@@ -79,11 +86,12 @@ namespace MissionPlanner.CustomGcs
             {
                 try
                 {
-                    var client = new Comms.TcpSerial { client = new TcpClient("127.0.0.1", 5760) };
+                    var client = new Comms.TcpSerial { client = new TcpClient(target.host, target.port) };
                     MainV2.instance.InvokeIfRequired(() =>
                     {
                         MainV2.comPort.BaseStream = client;
-                        MainV2.instance.doConnect(MainV2.comPort, "preset", "5760", false, false);
+                        MainV2.instance.doConnect(MainV2.comPort, "preset",
+                            target.port.ToString(CultureInfo.InvariantCulture), false, false);
                     });
                     connected = true;
                 }
@@ -98,6 +106,52 @@ namespace MissionPlanner.CustomGcs
                 MainV2.instance.InvokeIfRequired(() => Restarted?.Invoke());
 
             return connected;
+        }
+
+        /// <summary>
+        /// Where to reconnect after the restart.
+        /// 1. The TCP endpoint of the current link: it is the address that demonstrably reached this
+        ///    SITL, including port forwards/portproxy and a manual connect to another instance.
+        /// 2. Otherwise the SITL's own listen port from its arguments (<see cref="PortFromArgs"/>).
+        /// </summary>
+        public static (string host, int port, string source) ResolveReconnectTarget(string sitlArgs)
+        {
+            var fromArgs = PortFromArgs(sitlArgs);
+            try
+            {
+                if (MainV2.comPort?.BaseStream is Comms.TcpSerial tcp &&
+                    tcp.client?.Client?.RemoteEndPoint is IPEndPoint ep)
+                {
+                    var host = ep.Address.IsIPv4MappedToIPv6 ? ep.Address.MapToIPv4().ToString() : ep.Address.ToString();
+                    if (ep.Port != fromArgs)
+                        log.Warn("SITL restart: link port " + ep.Port + " differs from SITL args port " + fromArgs + "; using the link");
+                    return (host, ep.Port, "current link");
+                }
+            }
+            catch (Exception ex)
+            {
+                log.Warn("SITL restart: reading current endpoint", ex);
+            }
+            return ("127.0.0.1", fromArgs, "SITL args");
+        }
+
+        /// <summary>
+        /// SERIAL0 TCP port the SITL listens on: base port (default 5760, <c>--base-port N</c>)
+        /// + 10 * instance (<c>-I N</c> / <c>--instance N</c>) + the <c>--serial0 tcp:N</c> offset.
+        /// </summary>
+        public static int PortFromArgs(string args)
+        {
+            args = " " + (args ?? "") + " ";
+            int Get(string pattern, int def)
+            {
+                var m = Regex.Match(args, pattern);
+                return m.Success ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : def;
+            }
+            var basePort = Get(@"\s--base-port[=\s]+(\d+)", 5760);
+            var instance = Get(@"\s(?:-I\s*|--instance[=\s]+)(\d+)\s", 0);
+            var offset = Get(@"\s--serial0[=\s]+tcp:(\d+)", 0);
+            // tcp:N is an offset from the instance base; a full port number is taken as-is
+            return offset >= 1024 ? offset : basePort + 10 * instance + offset;
         }
     }
 }
