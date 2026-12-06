@@ -41,17 +41,26 @@ namespace MissionPlanner.CustomGcs
         {
             heading = Norm(heading);
             if (homeBearing.HasValue) homeBearing = Norm(homeBearing.Value);
+            // compared with the last drawn state, so slow drift still repaints once it adds up
             var changed = valid != _valid
-                          || Math.Abs(heading - _heading) > 0.2f
+                          || AngDiff(heading, _heading) > 0.2f
                           || homeBearing.HasValue != _homeBearing.HasValue
-                          || (homeBearing.HasValue && Math.Abs(homeBearing.Value - _homeBearing.Value) > 0.2f)
+                          || (homeBearing.HasValue && AngDiff(homeBearing.Value, _homeBearing.Value) > 0.2f)
                           || (homeDistance.HasValue != _homeDistance.HasValue)
                           || (homeDistance.HasValue && Math.Abs(homeDistance.Value - _homeDistance.Value) >= 1f);
+            if (!changed) return;
             _valid = valid;
             _heading = heading;
             _homeBearing = homeBearing;
             _homeDistance = homeDistance;
-            if (changed) Invalidate();
+            Invalidate();
+        }
+
+        /// <summary>Smallest angle between two bearings (359 vs 1 = 2).</summary>
+        static float AngDiff(float a, float b)
+        {
+            var d = Math.Abs(a - b) % 360f;
+            return d > 180f ? 360f - d : d;
         }
 
         static float Norm(float deg)

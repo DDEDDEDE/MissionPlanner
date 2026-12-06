@@ -41,10 +41,37 @@ namespace MissionPlanner.GCSViews
                 InitInfoBox();
                 InitHud();
                 InitTlogExport();
+                Disposed += (s, e) => DisposeCustom();
             }
             catch (Exception ex)
             {
                 log.Error("CustomInit", ex);
+            }
+        }
+
+        /// <summary>Timers and floating windows are not children of this control: release them with it.</summary>
+        void DisposeCustom()
+        {
+            foreach (var t in new[] { _compassTimer, _msgTimer, _infoTimer })
+            {
+                if (t == null) continue;
+                t.Stop();
+                t.Dispose();
+            }
+            // clear the fields first: the panel's FormClosed would otherwise try to dock the message box
+            // back into the disposed tab
+            var msg = _msgPanel;
+            var compass = _compassPanel;
+            _msgPanel = null;
+            _compassPanel = null;
+            try
+            {
+                if (msg != null && !msg.IsDisposed) msg.Close();
+                if (compass != null && !compass.IsDisposed) compass.Close();
+            }
+            catch (Exception ex)
+            {
+                log.Warn("DisposeCustom", ex);
             }
         }
 

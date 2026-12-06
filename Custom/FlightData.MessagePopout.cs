@@ -18,6 +18,8 @@ namespace MissionPlanner.GCSViews
         Timer _msgTimer;
         DockStyle _msgDock;
         DateTime _msgLast;
+        int _msgCount = -1;
+        object _msgMav; // vehicle whose messages are shown
 
         void InitMessagePopout()
         {
@@ -69,7 +71,7 @@ namespace MissionPlanner.GCSViews
             tabPagemessages.Controls.Add(_msgPlaceholder);
 
             _msgPanel = panel;
-            _msgLast = DateTime.MinValue;
+            _msgMav = null; // force the first refresh
             RefreshPoppedMessages();
             _msgTimer.Start();
 
@@ -98,10 +100,15 @@ namespace MissionPlanner.GCSViews
         {
             try
             {
-                var msgs = MainV2.comPort.MAV.cs.messages.ToArray();
+                var mav = MainV2.comPort.MAV;
+                var msgs = Snapshot(mav.cs.messages);
+                if (msgs == null) return; // list changed under us 3 times: try next tick
                 var last = msgs.Length > 0 ? msgs[msgs.Length - 1].time : DateTime.MinValue;
-                if (last == _msgLast) return;
+                // vehicle switch clears/reloads at once, even when the last timestamps happen to match
+                if (ReferenceEquals(mav, _msgMav) && last == _msgLast && msgs.Length == _msgCount) return;
+                _msgMav = mav;
                 _msgLast = last;
+                _msgCount = msgs.Length;
                 var sb = new StringBuilder();
                 for (int i = msgs.Length - 1; i >= 0; i--)
                     sb.Append(msgs[i].Item1).Append(" : ").Append(msgs[i].Item2).Append("\r\n");
@@ -111,6 +118,24 @@ namespace MissionPlanner.GCSViews
             {
                 log.Error("RefreshPoppedMessages", ex);
             }
+        }
+
+        /// <summary>
+        /// The MAVLink reader appends to cs.messages without a lock (upstream reads it the same way), so a
+        /// copy can throw while the list grows; retry a few times instead of showing a partial list.
+        /// </summary>
+        static (DateTime time, string message)[] Snapshot(System.Collections.Generic.List<(DateTime time, string message)> list)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                try
+                {
+                    return list.ToArray();
+                }
+                catch (ArgumentException) { }
+                catch (InvalidOperationException) { }
+            }
+            return null;
         }
 
         /// <summary>Map bottom-right; above the Alt Profile chart when it is shown.</summary>
