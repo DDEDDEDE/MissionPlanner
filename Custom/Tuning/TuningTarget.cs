@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace MissionPlanner.CustomGcs
@@ -38,8 +39,9 @@ namespace MissionPlanner.CustomGcs
                 {
                     if (!CanWrite)
                         throw new InvalidOperationException("FC 연결, 선택 기체 및 시동 해제 상태를 확인하세요.");
-                    if (!await _port.setParamAsync(Vehicle.sysid, Vehicle.compid, change.Key, change.Value))
-                        throw new InvalidOperationException("FC가 쓰기를 확인하지 않았습니다.");
+                    if (!await _port.setParamAsync(Vehicle.sysid, Vehicle.compid, change.Key, change.Value) ||
+                        (float)Value(change.Key) != (float)change.Value)
+                        throw new InvalidOperationException("FC 응답에서 요청한 값을 확인하지 못했습니다.");
                     applied.Add(change.Key);
                 }
                 catch (Exception ex)
@@ -52,7 +54,7 @@ namespace MissionPlanner.CustomGcs
         }
 
         public static string Describe(IEnumerable<KeyValuePair<string, double>> changes) =>
-            string.Join("\n", System.Linq.Enumerable.Select(changes,
+            string.Join("\n", changes.Select(
                 pair => $"{pair.Key} = {pair.Value.ToString("0.###", CultureInfo.InvariantCulture)}"));
     }
 }
