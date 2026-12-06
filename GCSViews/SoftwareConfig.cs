@@ -259,6 +259,9 @@ namespace MissionPlanner.GCSViews
                 }
 
                 // Add custrom pages set up by plugins
+#if !LIB
+                if (isConnected && gotAllParams) AddBackstageViewPage(typeof(ConfigFFT), "FFT Setup"); // custom: Harmonic Notch
+#endif
                 foreach (var item in pluginViewPages)
                 {
 

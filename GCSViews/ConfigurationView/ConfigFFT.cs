@@ -26,6 +26,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         public ConfigFFT()
         {
             InitializeComponent();
+#if !LIB
+            MissionPlanner.CustomGcs.HarmonicNotch.Attach(this, but_fft); // custom: apply hover FFT results
+#endif
 
             if (!MainV2.comPort.MAV.param.ContainsKey("INS_LOG_BAT_CNT"))
             {
