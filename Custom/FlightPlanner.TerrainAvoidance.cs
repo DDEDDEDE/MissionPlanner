@@ -1,6 +1,7 @@
 #if !LIB
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows.Forms;
 using MissionPlanner.CustomGcs;
 
@@ -39,6 +40,9 @@ namespace MissionPlanner.GCSViews
             toolbar.Visible = true;
             UpdateEnabled();
         }
+
+        internal bool HasShiftableMissionAltitude =>
+            IsPlanMission && Commands.Rows.Cast<DataGridViewRow>().Any(PlanAltitudeRow);
 
         internal int ShiftMissionAltitude(int metres)
         {
